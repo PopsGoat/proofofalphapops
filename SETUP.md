@@ -15,7 +15,7 @@ Redémarre le PC, ouvre « Ubuntu » depuis le menu Démarrer, choisis un nom d'
 ## 2. Paquets de base (dans Ubuntu)
 
 ```
-sudo apt update && sudo apt install -y build-essential git curl pkg-config libssl-dev libudev-dev
+sudo apt update && sudo apt install -y build-essential git curl pkg-config libssl-dev libudev-dev libdbus-1-dev
 ```
 
 ## 3. Rust et la cible WebAssembly de Soroban
@@ -80,5 +80,5 @@ Si tout va bien, la dernière ligne dit « OK : faux engagement refusé » puis 
 ## En cas de problème
 
 - `circom: command not found` : relance `source "$HOME/.cargo/env"` ou ouvre un nouveau terminal.
-- La compilation de `stellar-cli` échoue : vérifie que l'étape 2 est faite (libssl-dev, pkg-config, libudev-dev).
+- La compilation de `stellar-cli` échoue : vérifie que l'étape 2 est faite (libssl-dev, pkg-config, libudev-dev, libdbus-1-dev).
 - Envoie-moi la dernière erreur affichée, je regarde.

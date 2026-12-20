@@ -3,3 +3,6 @@ build/
 *.ptau
 *.zkey
 .env
+target/
+test_snapshots/
+.stellar/

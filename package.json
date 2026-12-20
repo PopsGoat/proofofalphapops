@@ -5,7 +5,9 @@
   "description": "ProofOfAlpha - jour 1 : circuit jouet d'engagement Poseidon",
   "scripts": {
     "input": "node scripts/make_input.js",
-    "day1": "bash scripts/day1.sh"
+    "day1": "bash scripts/day1.sh",
+    "day2": "bash scripts/day2_deploy.sh",
+    "convert": "node scripts/to_soroban.js build fixtures"
   },
   "dependencies": {
     "circomlib": "2.0.5",
