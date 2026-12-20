@@ -1,0 +1,53 @@
+[19:12:18] Trader : GBYIUATSFCBIW3V5CGCEIJ2NWXHNPWCWJHLTR2E23MRHMVRWUENVESXO
+ℹ️  Uploading contract WASM…
+ℹ️  Skipping install because wasm already installed
+ℹ️  Deploying contract using wasm hash 95cddb175fb18b4e95dac4348fc882125068f06a383ce907b092a802c6b14cf9
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 8395d555e33e905f5ad892f93575f2fa1a976138f546daecc10d47058107b389
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/8395d555e33e905f5ad892f93575f2fa1a976138f546daecc10d47058107b389
+🔗 https://lab.stellar.org/r/testnet/contract/CCQFYWICSUFEGDFP2ORRXI46663SCQAPCPXXLCPLHE5WITZBZ5SOZGMN
+✅ Deployed!
+ℹ️  Uploading contract WASM…
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 059549be37d5559c439d2d77d668acd6d40f5c878c0b2a67361ed142f9a323b1
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/059549be37d5559c439d2d77d668acd6d40f5c878c0b2a67361ed142f9a323b1
+ℹ️  Deploying contract using wasm hash c19d09f1b0b1b0195a42bf69b3a5977168575aeaa2ebf0198483965d51714beb
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 80dcded3c5cef2aced255358633a4a42f156c3525e96f0ff6823442e4d946ca0
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/80dcded3c5cef2aced255358633a4a42f156c3525e96f0ff6823442e4d946ca0
+🔗 https://lab.stellar.org/r/testnet/contract/CB6UADQRFNBK27XCJ6R67XXMZ6T4ALH2GWIKETHCLK2E3TEILVJ5IXD6
+✅ Deployed!
+[19:12:34] Verificateur : CCQFYWICSUFEGDFP2ORRXI46663SCQAPCPXXLCPLHE5WITZBZ5SOZGMN
+[19:12:34] Registre branche sur Reflector : CB6UADQRFNBK27XCJ6R67XXMZ6T4ALH2GWIKETHCLK2E3TEILVJ5IXD6
+[19:12:46] periode 0 : prix Reflector lu ~ 11803617655965, engagement envoye (d62d7ca162977149b5c37537ad03196ae53db8d2288289b224824a983129a72a)
+[19:17:47] periode 1 : prix Reflector lu ~ 11813873058478, engagement envoye (792f1ed10d5dfd820cfbf9e9b5133c8f1d11e65b2c21b4259fddde11279aad16)
+[19:22:52] periode 2 : prix Reflector lu ~ 11798697391038, engagement envoye (8966e6783970b7eb9c022e718807d103558a9828016fbaebc773914eb71da5b4)
+[19:27:58] periode 3 : prix Reflector lu ~ 11801534249490, engagement envoye (be026b8c6620bec6389d0bf9666c2a0d4f1dc0c84ba30b30d26e2e3d0acb2e71)
+[19:33:02] periode 4 : prix Reflector lu ~ 11797939964746, engagement envoye (1c1d2835ce18b07584decf18d3336681f1c8e6a33c7fb402629077eea8335ca5)
+[19:38:07] periode 5 : prix Reflector lu ~ 11789248498112, engagement envoye (492e91b55b605357afbf176e8cee640de0bb839449761fedd1cb3629ce3be556)
+[19:43:12] periode 6 : prix Reflector lu ~ 11788597637873, engagement envoye (8225503d965ba7dc40f8bacc40e9984994448e2d6f613414c87b420f747deea5)
+[19:48:17] periode 7 : prix Reflector lu ~ 11793071685922, engagement envoye (b3bbb8642dca052cc65fc647e1d7a8ff4600e31476b1740c2dbaf810537deb2b)
+[19:53:21] periode 8 : prix Reflector lu ~ 11797459533672, engagement envoye (fa3f7aefdf6c92ed0d21e799ae5c77305ba827fdb78cd1d5136d977492ca24f3)
+[19:58:28] periode 9 : prix Reflector lu ~ 11805290804479, engagement envoye (08b83630816b98eaa8be2b41ccb424745d4e6eed241cc48132b01f546cffd338)
+[20:03:32] periode 10 : prix Reflector lu ~ 11787663777569, engagement envoye (52bd219731e769e65b182d089c5ec55c2b5dcfff605d13cb1130caf3f10fef14)
+[20:08:37] periode 11 : prix Reflector lu ~ 11779926475340, engagement envoye (3c316540310d9880cf81ac6429bbb3ae097b1d6f83ab671cae7d37dcd5454d93)
+[20:13:42] periode 12 : prix Reflector lu ~ 11789018052111, engagement envoye (a0540a9f9cab34f4dcddce982320c69bee41f759de028d1c46b2816a5a4591aa)
+[20:18:47] periode 13 : prix Reflector lu ~ 11786763776036, engagement envoye (58fccba8c7d81ad9888594170c108a83677db496a562dd5de1b96430776bc0b4)
+[20:23:52] periode 14 : prix Reflector lu ~ 11793014583804, engagement envoye (cbe5d5a273d85e450e9851671eaaf5b8577411f3eb7f0c4840ed04078e3bfbcb)
+[20:28:57] periode 15 : prix Reflector lu ~ 11787875719175, engagement envoye (910986676b75922affbc225fb1be68f3c31454c2002238f334b4e85db25a53c3)
+Lecture des engagements 0 a 15 sur le registre...
+Performance reelle : rendement -0.14 %, drawdown max 0.19 %
+Declaration prouvee : rendement >= 0 %, drawdown <= 0.19 %, capital 20000000000000000
+Generation de la preuve Groth16 (quelques secondes)...
+ERROR:  4 Error in template Performance_154 line: 116
+
+ERREUR : Error: Assert Failed. Error in template Performance_154 line: 116
+
+[20:29:02] Pas de declaration : performance negative sur la fenetre (le circuit n'accepte que rendement >= 0)
+[20:29:02] Termine, resume dans deployments/live-reflector.json

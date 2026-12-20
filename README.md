@@ -64,6 +64,13 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 - 16 commitments, then **verified claim** (return >= 12.38 %, max drawdown <= 1.38 %, commitments 0 to 15): [`8618c7a8…20c374d2`](https://stellar.expert/explorer/testnet/tx/8618c7a8536f7fbd59940280cddfe55d1f1a9c9cd1511022ccb68b5020c374d2)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 
+**Live session with the Reflector oracle** (`scripts/live_reflector.sh`, 2026-12-20): 16 periods of 5 minutes on real XLM/USD prices from Reflector's CEX & DEX feed ([`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), momentum strategy.
+
+- Registry: [`CB6UADQRFNBK27XCJ6R67XXMZ6T4ALH2GWIKETHCLK2E3TEILVJ5IXD6`](https://stellar.expert/explorer/testnet/contract/CB6UADQRFNBK27XCJ6R67XXMZ6T4ALH2GWIKETHCLK2E3TEILVJ5IXD6)
+- Trader: `GBYIUATSFCBIW3V5CGCEIJ2NWXHNPWCWJHLTR2E23MRHMVRWUENVESXO`
+- 16 commitments on real prices, registration [`b0c2175b…69d2990f`](https://stellar.expert/explorer/testnet/tx/b0c2175b8c11b91b862e6468b41d3578f0093a6e7f3567ed1382a66f69d2990f), last commitment [`91098667…b25a53c3`](https://stellar.expert/explorer/testnet/tx/910986676b75922affbc225fb1be68f3c31454c2002238f334b4e85db25a53c3)
+- The strategy lost money on this window (return -0.14 %, max drawdown 0.19 %), so the circuit refused to prove even "return >= 0 %". That is the point: a losing trader cannot get a profitable claim certified.
+
 Every transaction hash (registration, each commitment, each claim) is in `deployments/`.
 <!-- deployments:end -->
 

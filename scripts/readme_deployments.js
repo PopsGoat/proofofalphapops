@@ -18,7 +18,11 @@ if (live) {
   md += `- Registry: ${c(live.registry)}\n- Trader: \`${live.trader}\`\n`;
   if (live.result === "claim_verified")
     md += `- **Verified claim** (return >= ${pct(live.claim.rmin_bps)}, max drawdown <= ${pct(live.claim.ddmax_bps)}): ${tx(live.claim_tx)}\n`;
-  else md += `- The strategy lost money over the window, so no claim could be proved (the circuit only accepts return >= 0). The 16 commitments on real prices are on-chain.\n`;
+  else {
+    const rp = live.real_performance;
+    md += `- 16 commitments on real prices, registration ${tx(live.register_tx)}, last commitment ${tx(live.commit_txs[live.commit_txs.length - 1])}\n`;
+    md += `- The strategy lost money on this window${rp ? ` (return ${pct(rp.return_bps)}, max drawdown ${pct(rp.max_drawdown_bps)})` : ""}, so the circuit refused to prove even "return >= 0 %". That is the point: a losing trader cannot get a profitable claim certified.\n`;
+  }
   md += "\n";
 }
 md += "Every transaction hash (registration, each commitment, each claim) is in `deployments/`.\n";

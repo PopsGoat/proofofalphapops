@@ -1,0 +1,37 @@
+{
+  "network": "testnet",
+  "oracle": "Reflector (CEX & DEX)",
+  "oracle_id": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "registry": "CB6UADQRFNBK27XCJ6R67XXMZ6T4ALH2GWIKETHCLK2E3TEILVJ5IXD6",
+  "verifier": "CCQFYWICSUFEGDFP2ORRXI46663SCQAPCPXXLCPLHE5WITZBZ5SOZGMN",
+  "trader": "GBYIUATSFCBIW3V5CGCEIJ2NWXHNPWCWJHLTR2E23MRHMVRWUENVESXO",
+  "epoch_secs": 300,
+  "register_tx": "b0c2175b8c11b91b862e6468b41d3578f0093a6e7f3567ed1382a66f69d2990f",
+  "commit_txs": [
+    "d62d7ca162977149b5c37537ad03196ae53db8d2288289b224824a983129a72a",
+    "792f1ed10d5dfd820cfbf9e9b5133c8f1d11e65b2c21b4259fddde11279aad16",
+    "8966e6783970b7eb9c022e718807d103558a9828016fbaebc773914eb71da5b4",
+    "be026b8c6620bec6389d0bf9666c2a0d4f1dc0c84ba30b30d26e2e3d0acb2e71",
+    "1c1d2835ce18b07584decf18d3336681f1c8e6a33c7fb402629077eea8335ca5",
+    "492e91b55b605357afbf176e8cee640de0bb839449761fedd1cb3629ce3be556",
+    "8225503d965ba7dc40f8bacc40e9984994448e2d6f613414c87b420f747deea5",
+    "b3bbb8642dca052cc65fc647e1d7a8ff4600e31476b1740c2dbaf810537deb2b",
+    "fa3f7aefdf6c92ed0d21e799ae5c77305ba827fdb78cd1d5136d977492ca24f3",
+    "08b83630816b98eaa8be2b41ccb424745d4e6eed241cc48132b01f546cffd338",
+    "52bd219731e769e65b182d089c5ec55c2b5dcfff605d13cb1130caf3f10fef14",
+    "3c316540310d9880cf81ac6429bbb3ae097b1d6f83ab671cae7d37dcd5454d93",
+    "a0540a9f9cab34f4dcddce982320c69bee41f759de028d1c46b2816a5a4591aa",
+    "58fccba8c7d81ad9888594170c108a83677db496a562dd5de1b96430776bc0b4",
+    "cbe5d5a273d85e450e9851671eaaf5b8577411f3eb7f0c4840ed04078e3bfbcb",
+    "910986676b75922affbc225fb1be68f3c31454c2002238f334b4e85db25a53c3"
+  ],
+  "result": "no_claim",
+  "claim_tx": null,
+  "claim": null,
+  "date": "2026-12-20T20:29:02.288Z",
+  "real_performance": {
+    "return_bps": -14,
+    "max_drawdown_bps": 19,
+    "note": "computed off-chain by scripts/prove.js from the on-chain prices; the circuit refused to prove return >= 0"
+  }
+}
