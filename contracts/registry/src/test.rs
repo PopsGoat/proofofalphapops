@@ -2,11 +2,16 @@ extern crate std;
 
 use super::*;
 use demo_oracle::{Asset as OAsset, DemoOracle, DemoOracleClient};
+use groth16_verifier::{Groth16Verifier, VerificationKey};
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{symbol_short, Bytes};
 use std::string::String;
 
 const VECTORS: &str = include_str!("../../../fixtures/registry_vectors.json");
+const PERF_VK: &str = include_str!("../../../fixtures/perf/vk.json");
+const PERF_PROOF: &str = include_str!("../../../fixtures/perf/proof.json");
+const PERF_CLAIM: &str = include_str!("../../../fixtures/perf/claim.json");
+const PERF_HISTORY: &str = include_str!("../../../fixtures/perf/history.json");
 const EPOCH: u64 = 10;
 
 fn dec_to_u256(env: &Env, dec: &str) -> U256 {
@@ -21,6 +26,42 @@ fn dec_to_u256(env: &Env, dec: &str) -> U256 {
         assert_eq!(carry, 0);
     }
     U256::from_be_bytes(env, &Bytes::from_array(env, &bytes))
+}
+
+fn hex_to_bytes<const N: usize>(env: &Env, hex: &str) -> BytesN<N> {
+    let mut out = [0u8; N];
+    for i in 0..N {
+        out[i] = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap();
+    }
+    BytesN::from_array(env, &out)
+}
+
+fn jstr(v: &serde_json::Value) -> String {
+    String::from(v.as_str().unwrap())
+}
+
+fn perf_vk(env: &Env) -> VerificationKey {
+    let vk: serde_json::Value = serde_json::from_str(PERF_VK).unwrap();
+    let mut ic = Vec::new(env);
+    for p in vk["ic"].as_array().unwrap() {
+        ic.push_back(hex_to_bytes::<64>(env, &jstr(p)));
+    }
+    VerificationKey {
+        alpha: hex_to_bytes::<64>(env, &jstr(&vk["alpha"])),
+        beta: hex_to_bytes::<128>(env, &jstr(&vk["beta"])),
+        gamma: hex_to_bytes::<128>(env, &jstr(&vk["gamma"])),
+        delta: hex_to_bytes::<128>(env, &jstr(&vk["delta"])),
+        ic,
+    }
+}
+
+fn perf_proof(env: &Env) -> Proof {
+    let pr: serde_json::Value = serde_json::from_str(PERF_PROOF).unwrap();
+    Proof {
+        a: hex_to_bytes::<64>(env, &jstr(&pr["a"])),
+        b: hex_to_bytes::<128>(env, &jstr(&pr["b"])),
+        c: hex_to_bytes::<64>(env, &jstr(&pr["c"])),
+    }
 }
 
 struct Setup<'a> {
@@ -38,7 +79,8 @@ fn setup<'a>() -> Setup<'a> {
     let admin = Address::generate(&env);
     let oracle_id = env.register(DemoOracle, (admin, 7u32));
     let asset = Asset::Other(symbol_short!("XLM"));
-    let reg_id = env.register(Registry, (oracle_id.clone(), asset, EPOCH));
+    let verifier_id = env.register(Groth16Verifier, (perf_vk(&env),));
+    let reg_id = env.register(Registry, (oracle_id.clone(), asset, EPOCH, verifier_id));
     let trader = Address::generate(&env);
     Setup {
         oracle: DemoOracleClient::new(&env, &oracle_id),
@@ -142,4 +184,92 @@ fn cout_d_un_engagement() {
     s.env.cost_estimate().budget().reset_default();
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 7));
     std::println!("instructions CPU par engagement : {}", s.env.cost_estimate().budget().cpu_instruction_cost());
+}
+
+/// Rejoue l'historique de demo du jour 4 (16 engagements) pour ce trader.
+fn commit_history(s: &Setup, trader: &Address, n: usize) {
+    let hist: std::vec::Vec<serde_json::Value> = serde_json::from_str(PERF_HISTORY).unwrap();
+    for st in hist.iter().take(n) {
+        let price: i128 = jstr(&st["price"]).parse().unwrap();
+        s.oracle.set_price(&xlm(), &price);
+        s.reg.commit(trader, &dec_to_u256(&s.env, &jstr(&st["commitment"])));
+        advance(&s.env, EPOCH);
+    }
+}
+
+fn claim_params() -> (u64, u32, u32) {
+    let c: serde_json::Value = serde_json::from_str(PERF_CLAIM).unwrap();
+    (
+        jstr(&c["capital"]).parse().unwrap(),
+        jstr(&c["rmin_bps"]).parse().unwrap(),
+        jstr(&c["ddmax_bps"]).parse().unwrap(),
+    )
+}
+
+#[test]
+fn declaration_vraie_verifiee_et_enregistree() {
+    let s = setup();
+    s.reg.register(&s.trader);
+    commit_history(&s, &s.trader, 16);
+    let (capital, rmin, ddmax) = claim_params();
+    s.env.cost_estimate().budget().reset_default();
+    let idx = s.reg.verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    std::println!("instructions CPU pour verify_claim : {}", s.env.cost_estimate().budget().cpu_instruction_cost());
+    assert_eq!(idx, 0);
+    let c = s.reg.get_claim(&s.trader, &0).unwrap();
+    assert_eq!((c.from, c.to, c.capital, c.rmin_bps, c.ddmax_bps), (0, 15, capital, rmin, ddmax));
+    assert_eq!(s.reg.trader(&s.trader).unwrap().claims, 1);
+}
+
+#[test]
+fn declaration_exageree_refusee() {
+    let s = setup();
+    s.reg.register(&s.trader);
+    commit_history(&s, &s.trader, 16);
+    let (capital, rmin, ddmax) = claim_params();
+    let p = perf_proof(&s.env);
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &(rmin + 1), &ddmax, &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &(ddmax - 1), &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &(capital - 1), &rmin, &ddmax, &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.trader(&s.trader).unwrap().claims, 0);
+}
+
+#[test]
+fn fenetre_incomplete_refusee() {
+    let s = setup();
+    s.reg.register(&s.trader);
+    commit_history(&s, &s.trader, 15);
+    let (capital, rmin, ddmax) = claim_params();
+    let r = s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    assert_eq!(r, Err(Ok(Error::WindowNotCommitted)));
+}
+
+#[test]
+fn preuve_d_un_autre_trader_refusee() {
+    // Un second trader avec un autre historique ne peut pas reutiliser la preuve.
+    let s = setup();
+    s.reg.register(&s.trader);
+    commit_history(&s, &s.trader, 16);
+    let copieur = Address::generate(&s.env);
+    s.reg.register(&copieur);
+    for i in 0..16u32 {
+        s.oracle.set_price(&xlm(), &1_250_000);
+        s.reg.commit(&copieur, &U256::from_u32(&s.env, 1000 + i));
+        advance(&s.env, EPOCH);
+    }
+    let (capital, rmin, ddmax) = claim_params();
+    let r = s.reg.try_verify_claim(&copieur, &0, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    assert_eq!(r, Err(Ok(Error::InvalidProof)));
+}
+
+#[test]
+fn fenetre_decalee_refusee() {
+    let s = setup();
+    s.reg.register(&s.trader);
+    commit_history(&s, &s.trader, 16);
+    s.oracle.set_price(&xlm(), &1_400_000);
+    s.reg.commit(&s.trader, &U256::from_u32(&s.env, 5));
+    let (capital, rmin, ddmax) = claim_params();
+    let r = s.reg.try_verify_claim(&s.trader, &1, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    assert_eq!(r, Err(Ok(Error::InvalidProof)));
 }

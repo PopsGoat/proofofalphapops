@@ -43,10 +43,15 @@ ORACLE=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/
   --source-account "$KEY" --network "$NETWORK" --alias demo-oracle -- --admin "$ADDR" --decimals 7)
 echo "Oracle : $ORACLE"
 
+echo "== 3b. Deploiement du verificateur avec la cle du circuit de performance (jour 4)"
+VERIFIER=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/groth16_verifier.wasm \
+  --source-account "$KEY" --network "$NETWORK" -- --vk "$(cat fixtures/perf/vk.json)")
+echo "Verificateur : $VERIFIER"
+
 echo "== 4. Deploiement du registre (periode de $EPOCH_SECS s)"
 REGISTRY=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/registry.wasm \
   --source-account "$KEY" --network "$NETWORK" --alias registry -- \
-  --oracle "$ORACLE" --asset '{"Other":"XLM"}' --epoch_secs "$EPOCH_SECS")
+  --oracle "$ORACLE" --asset '{"Other":"XLM"}' --epoch_secs "$EPOCH_SECS" --verifier "$VERIFIER")
 echo "Registre : $REGISTRY"
 
 inv() { stellar contract invoke --id "$1" --source-account "$KEY" --network "$NETWORK" "${@:2}"; }

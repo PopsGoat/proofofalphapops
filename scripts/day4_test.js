@@ -25,12 +25,7 @@ async function accepts(input) {
 
 (async () => {
   const h = await hasher();
-  // Historique de demo : XLM/USD a 7 decimales, positions signees (en unites).
-  const prices = [1250000n, 1262500n, 1240000n, 1301000n, 1298000n, 1320000n, 1315000n, 1290000n,
-                  1335000n, 1350000n, 1342000n, 1360000n, 1377000n, 1369000n, 1395000n, 1410000n];
-  const positions = [1200, -600, 1000, -300, 1100, 800, 1000, 1200, 1100, -500, 1000, 1100, -400, 1200, 1100, 0];
-  const capital = 2_000_000_000n; // 200 USD a 7 decimales
-  const steps = positions.map((position, i) => ({ position, salt: 77777n + BigInt(i) * 104729n }));
+  const { PRICES: prices, CAPITAL: capital, STEPS: steps } = require("./lib/demo_history");
   let acc = 0n;
   for (let t = 0; t < 16; t++) acc = h.nextAcc(acc, h.commitment(steps[t].position, steps[t].salt), prices[t]);
 

@@ -1434,6 +1434,7 @@ name = "registry"
 version = "0.1.0"
 dependencies = [
  "demo-oracle",
+ "groth16-verifier",
  "serde_json",
  "soroban-poseidon",
  "soroban-sdk",

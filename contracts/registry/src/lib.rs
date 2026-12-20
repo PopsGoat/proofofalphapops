@@ -7,12 +7,17 @@
 //!   2. lit lui-meme le prix chez l'oracle (interface SEP-40, comme Reflector) ;
 //!   3. met a jour l'accumulateur acc_t = Poseidon(acc_{t-1}, c_t, prix_t).
 //! L'historique ne peut donc plus etre reecrit, et le trader ne choisit pas ses prix.
-//! Le circuit du jour 4 recalculera la meme chaine a partir des positions secretes.
+//! Le circuit du jour 4 recalcule la meme chaine a partir des positions secretes.
+//!
+//! Jour 5 : `verify_claim` lit les accumulateurs stockes au debut et a la fin
+//! d'une fenetre de 16 engagements, fait verifier la preuve Groth16 par le
+//! contrat verificateur, puis enregistre la declaration (rendement minimum,
+//! drawdown maximum, capital) et emet un evenement.
 
 use soroban_poseidon::poseidon_hash;
 use soroban_sdk::{
     bytesn, contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
-    crypto::bn254::Bn254Fr, vec, Address, Env, Symbol, U256,
+    crypto::bn254::Bn254Fr, vec, Address, BytesN, Env, Symbol, Vec, U256,
 };
 
 #[cfg(test)]
@@ -42,6 +47,25 @@ pub trait Sep40 {
     fn decimals(env: Env) -> u32;
 }
 
+/// Preuve Groth16 (meme format que le contrat groth16-verifier).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Proof {
+    pub a: BytesN<64>,
+    pub b: BytesN<128>,
+    pub c: BytesN<64>,
+}
+
+/// Le contrat verificateur deploye avec la cle du circuit de performance.
+#[contractclient(name = "VerifierClient")]
+#[allow(dead_code)]
+pub trait Verifier {
+    fn verify(env: Env, proof: Proof, public_inputs: Vec<U256>) -> bool;
+}
+
+/// Nombre d'engagements couverts par une preuve (parametre N du circuit).
+pub const WINDOW: u32 = 16;
+
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
@@ -56,6 +80,12 @@ pub enum Error {
     NoPrice = 5,
     /// Le prix de l'oracle date de plus d'une periode.
     StalePrice = 6,
+    /// La fenetre de 16 engagements n'est pas encore complete.
+    WindowNotCommitted = 7,
+    /// Seuils hors des bornes du circuit (rendement <= 65535 pb, drawdown <= 10000 pb).
+    BadThresholds = 8,
+    /// La preuve ne correspond pas aux engagements et a la declaration.
+    InvalidProof = 9,
 }
 
 /// Etat public d'un trader.
@@ -70,6 +100,23 @@ pub struct Trader {
     pub last_epoch: u64,
     /// Accumulateur apres le dernier engagement (0 au depart).
     pub acc: U256,
+    /// Nombre de declarations verifiees.
+    pub claims: u32,
+}
+
+/// Une declaration de performance verifiee par preuve ZK.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Claim {
+    /// Premier et dernier engagement couverts (indices inclus).
+    pub from: u32,
+    pub to: u32,
+    pub capital: u64,
+    /// Rendement minimum prouve, en points de base (1238 = 12,38 %).
+    pub rmin_bps: u32,
+    /// Drawdown maximum prouve, en points de base.
+    pub ddmax_bps: u32,
+    pub verified_at: u64,
 }
 
 /// Un engagement enregistre, avec le prix lu par le contrat.
@@ -91,6 +138,8 @@ enum DataKey {
     EpochSecs,
     Trader(Address),
     Commit(Address, u32),
+    Verifier,
+    Claim(Address, u32),
 }
 
 #[contractevent(topics = ["registered"])]
@@ -98,6 +147,18 @@ pub struct Registered {
     #[topic]
     pub trader: Address,
     pub start: u64,
+}
+
+#[contractevent(topics = ["claim_verified"])]
+pub struct ClaimVerified {
+    #[topic]
+    pub trader: Address,
+    pub index: u32,
+    pub from: u32,
+    pub to: u32,
+    pub capital: u64,
+    pub rmin_bps: u32,
+    pub ddmax_bps: u32,
 }
 
 #[contractevent(topics = ["committed"])]
@@ -128,7 +189,8 @@ pub struct Registry;
 #[contractimpl]
 impl Registry {
     /// `epoch_secs` : duree d'une periode en secondes (par exemple 3600 en vrai, 10 en demo).
-    pub fn __constructor(env: Env, oracle: Address, asset: Asset, epoch_secs: u64) {
+    /// `verifier` : contrat groth16-verifier deploye avec la cle du circuit de performance.
+    pub fn __constructor(env: Env, oracle: Address, asset: Asset, epoch_secs: u64, verifier: Address) {
         if epoch_secs == 0 {
             panic!("periode nulle");
         }
@@ -136,6 +198,7 @@ impl Registry {
         st.set(&DataKey::Oracle, &oracle);
         st.set(&DataKey::Asset, &asset);
         st.set(&DataKey::EpochSecs, &epoch_secs);
+        st.set(&DataKey::Verifier, &verifier);
     }
 
     /// Inscrit le trader. Sa periode 0 commence maintenant.
@@ -150,6 +213,7 @@ impl Registry {
             count: 0,
             last_epoch: 0,
             acc: U256::from_u32(&env, 0),
+            claims: 0,
         };
         env.storage().persistent().set(&key, &t);
         env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
@@ -222,6 +286,71 @@ impl Registry {
         Ok(acc)
     }
 
+    /// Verifie une declaration sur les engagements `from` a `from + 15`.
+    /// Le trader prouve, sans reveler ses positions, que son rendement sur la
+    /// fenetre est >= `rmin_bps` et son drawdown <= `ddmax_bps`, avec une
+    /// exposition jamais superieure a `capital`. Renvoie l'indice de la declaration.
+    pub fn verify_claim(
+        env: Env,
+        trader: Address,
+        from: u32,
+        capital: u64,
+        rmin_bps: u32,
+        ddmax_bps: u32,
+        proof: Proof,
+    ) -> Result<u32, Error> {
+        trader.require_auth();
+        let key = DataKey::Trader(trader.clone());
+        let mut t: Trader = env.storage().persistent().get(&key).ok_or(Error::NotRegistered)?;
+        if rmin_bps > 65_535 || ddmax_bps > 10_000 || capital == 0 {
+            return Err(Error::BadThresholds);
+        }
+        let to = from.checked_add(WINDOW - 1).ok_or(Error::WindowNotCommitted)?;
+        if to >= t.count {
+            return Err(Error::WindowNotCommitted);
+        }
+        let acc_start = if from == 0 {
+            U256::from_u32(&env, 0)
+        } else {
+            Self::stored_acc(&env, &trader, from - 1)
+        };
+        let acc_end = Self::stored_acc(&env, &trader, to);
+
+        // Ordre des entrees publiques du circuit : acc_start, acc_end, capital, rmin, ddmax.
+        let inputs = vec![
+            &env,
+            acc_start,
+            acc_end,
+            U256::from_u128(&env, capital as u128),
+            U256::from_u32(&env, rmin_bps),
+            U256::from_u32(&env, ddmax_bps),
+        ];
+        let verifier: Address = env.storage().instance().get(&DataKey::Verifier).unwrap();
+        if !VerifierClient::new(&env, &verifier).verify(&proof, &inputs) {
+            return Err(Error::InvalidProof);
+        }
+
+        let claim = Claim { from, to, capital, rmin_bps, ddmax_bps, verified_at: env.ledger().timestamp() };
+        let index = t.claims;
+        let ckey = DataKey::Claim(trader.clone(), index);
+        env.storage().persistent().set(&ckey, &claim);
+        env.storage().persistent().extend_ttl(&ckey, TTL_THRESHOLD, TTL_EXTEND);
+        t.claims += 1;
+        env.storage().persistent().set(&key, &t);
+        env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        Self::bump_instance(&env);
+        ClaimVerified { trader, index, from, to, capital, rmin_bps, ddmax_bps }.publish(&env);
+        Ok(index)
+    }
+
+    pub fn get_claim(env: Env, trader: Address, index: u32) -> Option<Claim> {
+        env.storage().persistent().get(&DataKey::Claim(trader, index))
+    }
+
+    pub fn verifier(env: Env) -> Address {
+        env.storage().instance().get(&DataKey::Verifier).unwrap()
+    }
+
     pub fn trader(env: Env, trader: Address) -> Option<Trader> {
         env.storage().persistent().get(&DataKey::Trader(trader))
     }
@@ -236,6 +365,11 @@ impl Registry {
 
     pub fn oracle(env: Env) -> Address {
         env.storage().instance().get(&DataKey::Oracle).unwrap()
+    }
+
+    fn stored_acc(env: &Env, trader: &Address, index: u32) -> U256 {
+        let c: Commit = env.storage().persistent().get(&DataKey::Commit(trader.clone(), index)).unwrap();
+        c.acc
     }
 
     fn bump_instance(env: &Env) {

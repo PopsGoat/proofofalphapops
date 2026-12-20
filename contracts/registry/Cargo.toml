@@ -15,4 +15,5 @@ soroban-poseidon = "30.0.0"
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 demo-oracle = { path = "../demo-oracle" }
+groth16-verifier = { path = "../groth16-verifier" }
 serde_json = "1"
