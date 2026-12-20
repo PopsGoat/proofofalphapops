@@ -1,5 +1,7 @@
 # ProofOfAlpha
 
+> Version française de travail. La référence pour les juges est [README.md](README.md), en anglais, qui est la plus à jour.
+
 Un trader prouve sur Stellar que sa stratégie a fait au moins X % avec un drawdown d'au plus Y %, sans révéler ses positions, et sans pouvoir réécrire son historique après coup.
 
 Projet pour Stellar Hacks: Full Orbit (DoraHacks). Travail en cours.
