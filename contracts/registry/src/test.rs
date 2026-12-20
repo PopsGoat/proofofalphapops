@@ -152,8 +152,10 @@ fn prix_absent_ou_perime_refuse() {
     let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 1));
     assert_eq!(r, Err(Ok(Error::NoPrice)));
     s.oracle.set_price(&xlm(), &1_250_000);
+    advance(&s.env, 2 * EPOCH);
+    s.reg.commit(&s.trader, &U256::from_u32(&s.env, 1)); // encore accepte a 2 periodes
     advance(&s.env, EPOCH + 1);
-    let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 1));
+    let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 2));
     assert_eq!(r, Err(Ok(Error::StalePrice)));
 }
 

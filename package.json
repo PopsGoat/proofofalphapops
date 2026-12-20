@@ -13,7 +13,9 @@
     "day4": "bash scripts/day4.sh",
     "demo": "bash scripts/demo.sh",
     "prove": "node scripts/prove.js",
-    "web": "node scripts/serve.js"
+    "web": "node scripts/serve.js",
+    "test:circuit": "node scripts/day4_test.js artifacts build",
+    "test": "cargo test && npm run test:circuit"
   },
   "dependencies": {
     "circomlib": "2.0.5",

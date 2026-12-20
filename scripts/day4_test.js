@@ -2,7 +2,7 @@
 // Un historique de 16 periodes est construit, puis :
 //   - une declaration vraie doit donner une preuve valide ;
 //   - des declarations fausses ou des donnees trafiquees doivent etre refusees.
-// Usage : node scripts/day4_test.js <dossier_build>
+// Usage : node scripts/day4_test.js <dossier>   (build ou artifacts)
 const fs = require("fs");
 const path = require("path");
 const snarkjs = require("snarkjs");
@@ -10,9 +10,14 @@ const { hasher } = require("./lib/chain");
 const { stats, circuitInput } = require("./lib/perf");
 
 const build = process.argv[2] ?? "build";
-const WASM = path.join(build, "performance_js/performance.wasm");
+const outDir = process.argv[3] ?? build;   // ou ecrire la preuve generee
+// Accepte le dossier build/ (apres npm run day4) ou artifacts/ (circuit publie, sans circom).
+const WASM = fs.existsSync(path.join(build, "performance.wasm"))
+  ? path.join(build, "performance.wasm")
+  : path.join(build, "performance_js/performance.wasm");
 const ZKEY = path.join(build, "performance_final.zkey");
 const vkey = JSON.parse(fs.readFileSync(path.join(build, "performance_vk.json")));
+fs.mkdirSync(outDir, { recursive: true });
 
 async function accepts(input) {
   try {
@@ -68,9 +73,9 @@ async function accepts(input) {
   const valid = await snarkjs.groth16.verify(vkey, publicSignals, proof);
   console.log(`${valid ? "OK    " : "ERREUR"} preuve verifiee hors chaine (${publicSignals.length} entrees publiques)`);
   if (!valid) fails++;
-  fs.writeFileSync(path.join(build, "perf_proof.json"), JSON.stringify(proof));
-  fs.writeFileSync(path.join(build, "perf_public.json"), JSON.stringify(publicSignals));
-  fs.writeFileSync(path.join(build, "perf_claim.json"), JSON.stringify({
+  fs.writeFileSync(path.join(outDir, "perf_proof.json"), JSON.stringify(proof));
+  fs.writeFileSync(path.join(outDir, "perf_public.json"), JSON.stringify(publicSignals));
+  fs.writeFileSync(path.join(outDir, "perf_claim.json"), JSON.stringify({
     rmin_bps: claim.rminBps.toString(), ddmax_bps: claim.ddmaxBps.toString(), capital: capital.toString(), acc_end: acc.toString(),
   }, null, 2));
   if (typeof globalThis.curve_bn128 !== "undefined") await globalThis.curve_bn128.terminate();

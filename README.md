@@ -1,97 +1,118 @@
 # ProofOfAlpha
 
-Un trader prouve sur Stellar que sa stratégie a fait au moins X % avec un drawdown d'au plus Y %, sans révéler ses positions, et sans pouvoir réécrire son historique après coup.
+**Prove a trading track record on Stellar without revealing a single position, and without being able to rewrite history.**
 
-Projet pour Stellar Hacks: Full Orbit (DoraHacks). Travail en cours.
+A trader commits to each position in real time on Stellar. Later, a zero-knowledge proof shows that over 16 consecutive periods the strategy returned at least X % with a maximum drawdown of at most Y %, never exposing more than its declared capital. Anyone can verify the claim on-chain. Nobody sees the trades.
 
-## Démo en une commande (testnet)
+Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail). Everything runs on the Stellar testnet (Protocol 30).
+
+## The problem
+
+Signal sellers, traders raising capital and prop-firm candidates prove their performance with screenshots or CSV exports. Those are easy to fake. Showing the real trades gives the strategy away, so good traders don't. Existing ZK track-record projects prove statistics on a trade log **uploaded after the fact**, so the trader can still fabricate or cherry-pick the log.
+
+ProofOfAlpha closes that gap: positions are committed while they are live, prices are read by the contract itself, and the proof is checked against what is stored on-chain.
+
+**Who it is for:** signal channels and copy-trading communities (subscribers check a claim before paying), allocators and prop firms screening traders, and traders who want a verifiable track record without leaking their edge.
+
+## How it works
+
+1. **Commit in real time.** Each period, the trader sends `c_t = Poseidon(position_t, salt_t)` to the registry contract. One commitment per period, no going back.
+2. **Prices anchored by the contract.** At commit time the registry reads the price from a SEP-40 oracle ([Reflector](https://reflector.network) on testnet, or a demo oracle) and updates an on-chain accumulator `acc_t = Poseidon(acc_{t-1}, c_t, price_t)`.
+3. **Prove, don't show.** A Circom circuit takes the secret positions and salts, recomputes the hash chain up to the stored accumulator, then the PnL, equity, running peak and drawdown at every period, and enforces `return >= rmin`, `drawdown <= ddmax` and `|position × price| <= capital`.
+4. **Verify on-chain.** `verify_claim` reads the stored accumulators at both ends of the window, has the Groth16 proof checked with Stellar's native BN254 host functions, records the claim and emits a `claim_verified` event.
+
+```
+trader (off-chain)                     Stellar testnet
+------------------                     ---------------
+position, salt ──Poseidon──► c_t ───► registry.commit(c_t) ──► reads oracle price (SEP-40)
+                                                         └──► acc_t = Poseidon(acc, c_t, price)
+positions, salts, prices ──Groth16──► proof ──► registry.verify_claim(window, X, Y, capital, proof)
+                                                         └──► groth16-verifier (BN254 host fns)
+                                                         └──► stores Claim, emits claim_verified
+```
+
+Public: the trader's address, the commitments, the prices, the claim. Private: every position (side and size) and salt.
+
+## Run the demo (one command)
 
 ```
 npm install
 npm run demo
 ```
 
-En 4 minutes environ, le script déploie l'oracle de démo, le vérificateur et le registre, inscrit un trader qui engage une position secrète à chaque période pendant 16 périodes, génère la preuve ZK de sa performance et la fait vérifier par le registre. Il vérifie aussi qu'une déclaration exagérée de 0,01 % est refusée. Prérequis : Node 22, Rust avec la cible `wasm32v1-none` et Stellar CLI 30.0.1 (voir `SETUP.md`, circom n'est pas nécessaire).
+In about 4 minutes on the testnet, the script deploys the demo oracle, the verifier and the registry, registers a trader who commits a secret position every 10-second period for 16 periods, generates the ZK proof of the resulting performance and gets it verified by the registry. It then checks that the same proof with a return overstated by 0.01 % is rejected.
 
-Dernière exécution, le 20 décembre 2026 :
+Requirements: Node 22, Rust with the `wasm32v1-none` target, Stellar CLI 30.0.1 (see [SETUP.md](SETUP.md)). **circom is not needed**: the compiled circuit and proving key are in `artifacts/`.
 
-- Registre : [`CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ`](https://stellar.expert/explorer/testnet/contract/CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ)
-- Vérificateur du circuit de performance : [`CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG`](https://stellar.expert/explorer/testnet/contract/CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG)
-- Déclaration vérifiée on-chain (rendement >= 12,38 %, drawdown <= 1,38 %, sur 16 engagements) : [`b0f8b328…1e28a960`](https://stellar.expert/explorer/testnet/tx/b0f8b32800c75d47f465b64f42311237eae39c533ceecd5e8aabefc21e28a960)
-- Même preuve avec un rendement exagéré de 0,01 % : refusée (erreur #9, `InvalidProof`)
-
-Toutes les transactions (inscription, 16 engagements, déclaration) sont dans `deployments/testnet-demo.md` et `deployments/demo.json`.
-
-## Page web (jour 7)
+Then look at the result in the browser:
 
 ```
-npm run web
+npm run web        # http://localhost:8080/web/
 ```
 
-Puis ouvrir http://localhost:8080/web/. La page lit directement le registre sur le testnet, sans portefeuille ni serveur : profil du trader, déclarations vérifiées (rendement minimum, drawdown maximum, capital, lien vers la transaction) et historique des engagements avec les prix enregistrés par le contrat. Les positions restent affichées comme « hidden ». Par défaut elle montre la dernière démo, et `?registry=...&trader=...` permet d'afficher n'importe quel trader. `node scripts/web_check.js` fait la même lecture en ligne de commande.
+The page reads the registry straight from the testnet (no wallet, no backend): trader profile, verified claims with a link to their transaction, and the committed price history, with every position shown as hidden. Add `?registry=<id>&trader=<address>` to view any trader.
 
-## Outils du trader
+<!-- deployments:start -->
+## Testnet deployments
 
-- `node scripts/trader.js commit <position>` : génère un sel, calcule l'engagement à envoyer au registre et garde position et sel dans `.trader/` (jamais publié).
-- `node scripts/prove.js --registry <id> --trader <adresse> --secret <fichier>` : lit les prix et accumulateurs stockés par le registre, calcule rendement et drawdown, génère la preuve et l'écrit au format du contrat, prête pour `verify_claim`.
+**One-command demo** (`npm run demo`, 2026-12-20):
 
-## État actuel (jours 1 à 7)
+- Registry: [`CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ`](https://stellar.expert/explorer/testnet/contract/CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ)
+- Verifier (performance circuit): [`CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG`](https://stellar.expert/explorer/testnet/contract/CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG)
+- Demo oracle: [`CC5GWO7VJF67IRGI234L4ICUIDTNWSQOLEQFLUMYRSQX5QCQQU5DQFMH`](https://stellar.expert/explorer/testnet/contract/CC5GWO7VJF67IRGI234L4ICUIDTNWSQOLEQFLUMYRSQX5QCQQU5DQFMH)
+- Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
+- 16 commitments, then **verified claim** (return >= 12.38 %, max drawdown <= 1.38 %, commitments 0 to 15): [`b0f8b328…1e28a960`](https://stellar.expert/explorer/testnet/tx/b0f8b32800c75d47f465b64f42311237eae39c533ceecd5e8aabefc21e28a960)
+- Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 
-- `circuits/commitment.circom` : circuit jouet. Il prouve la connaissance d'une position et d'un sel tels que Poseidon(position, sel) = engagement public.
-- `scripts/make_input.js` : génère une position, un sel aléatoire et l'engagement correspondant.
-- `scripts/day1.sh` : compile, fait le setup Groth16 sur BN254, génère et vérifie une preuve, et vérifie qu'un faux engagement est refusé.
-- `contracts/groth16-verifier` : contrat Soroban qui vérifie une preuve Groth16 avec les fonctions BN254 natives de Stellar. La clé de vérification est fixée au déploiement. Environ 26 millions d'instructions CPU par vérification (mesuré dans les tests).
-- `scripts/to_soroban.js` : convertit la sortie de snarkjs au format du contrat (points G2 en c1 puis c0).
-- `fixtures/` : clé, preuve et entrée publique du jour 1, déjà converties.
-- `scripts/day2_deploy.sh` : déploie le vérificateur sur le testnet et y vérifie la preuve.
-- `contracts/registry` (jour 3) : registre des engagements. Le trader s'inscrit, puis envoie une fois par période l'engagement de sa position, c = Poseidon(position, sel). Le contrat refuse un second engagement dans la même période, lit lui-même le prix chez l'oracle et met à jour l'accumulateur acc = Poseidon(acc_précédent, c, prix). L'historique ne peut plus être réécrit et le trader ne choisit pas ses prix. Environ 2,2 millions d'instructions CPU par engagement.
-- `contracts/demo-oracle` (jour 3) : oracle de démo avec l'interface SEP-40 de Reflector (`lastprice`, `decimals`), prix fixé par l'admin pour que la démo soit rejouable. Le registre peut pointer vers Reflector sans changement de code.
-- `scripts/trader.js` et `scripts/lib/chain.js` : outil du trader. Il génère le sel, calcule l'engagement et garde positions et sels sur sa machine, dans `.trader/` (jamais publié). Positions signées de -32768 à 32767, encodées avec un décalage de 32768.
-- `fixtures/registry_vectors.json` : historique de test calculé avec circomlibjs. Les tests du registre vérifient que le contrat trouve exactement les mêmes accumulateurs, donc que le Poseidon du contrat est celui du circuit.
-- `circuits/performance.circom` (jour 4) : le circuit principal, sur 16 engagements consécutifs. À partir des positions et sels secrets et des prix, il recalcule la chaîne de hash jusqu'à l'accumulateur stocké par le registre, puis le PnL, l'équité, le plus haut et le drawdown à chaque période. Il impose rendement >= rmin, drawdown <= ddmax et une exposition |position × prix| jamais supérieure au capital. Environ 26 000 contraintes, 5 entrées publiques (accumulateurs de début et de fin, capital, rmin, ddmax).
-- `scripts/day4.sh` et `scripts/day4_test.js` : setup Groth16, une déclaration vraie qui donne une preuve valide, et 7 cas qui doivent échouer (rendement exagéré de 0,01 %, drawdown sous-estimé de 0,01 %, position modifiée après coup, prix inventé, mauvais point de départ, levier dépassé, drawdown au-delà de 100 %). La preuve est aussi acceptée par le contrat vérificateur (environ 32 millions d'instructions CPU).
-- `verify_claim` dans le registre (jour 5) : le trader déclare « sur mes engagements a à a+15, rendement >= rmin, drawdown <= ddmax, exposition <= capital ». Le registre lit lui-même les accumulateurs stockés au début et à la fin de la fenêtre, fait vérifier la preuve par le contrat vérificateur, puis enregistre la déclaration et émet un événement `claim_verified`. Environ 32 millions d'instructions CPU. Tests : déclaration vraie acceptée, déclarations exagérées refusées, fenêtre incomplète, fenêtre décalée et preuve copiée par un autre trader refusées (12 tests du registre au total).
-- `artifacts/` : circuit compilé et clé de preuve, publiés pour que la démo tourne sans installer circom.
-- `scripts/day3_deploy.sh` : déploie oracle et registre sur le testnet, inscrit un trader, envoie 4 engagements et compare l'accumulateur on-chain au calcul hors chaîne.
+Every transaction hash (registration, each commitment, each claim) is in `deployments/`.
+<!-- deployments:end -->
 
-## Déploiement testnet (jour 2)
+## Repository layout
 
-Vérifié sur le testnet Stellar le 20 décembre 2026 avec `npm run day2` :
+| Path | What it is |
+| --- | --- |
+| `contracts/registry` | Registry: `register`, `commit`, `verify_claim`, read functions. Poseidon via `soroban-poseidon` (circomlib-compatible). |
+| `contracts/groth16-verifier` | Groth16 verifier on BN254 using Stellar's native host functions. Verification key fixed at deploy time. |
+| `contracts/demo-oracle` | Demo oracle exposing the SEP-40 subset used by the registry (`lastprice`, `decimals`). Swappable for Reflector. |
+| `circuits/performance.circom` | Main circuit: N = 16 periods, about 26,000 constraints, 5 public inputs. |
+| `circuits/commitment.circom` | Day-1 toy circuit (knowledge of a committed position). |
+| `artifacts/` | Compiled circuit, proving key and verification key, so the demo runs without circom. |
+| `scripts/trader.js` | Trader tool: `commit <position>` creates the salt and commitment, keeps secrets in `.trader/` (git-ignored). |
+| `scripts/prove.js` | Reads prices and accumulators from the registry, computes return and drawdown, generates the proof in contract format. |
+| `scripts/demo.sh` | The one-command testnet demo. |
+| `scripts/live_reflector.sh` | 80-minute live session with the Reflector oracle and a momentum strategy. |
+| `web/` | Static profile page (`npm run web`). |
+| `fixtures/`, `deployments/` | Test vectors, proofs, and the record of every testnet deployment. |
 
-- Contrat groth16-verifier : [`CBL5NGO4RRE6ALOL4FB46BW5EXGLMVKFEFYADQTMXOHXPIQ3S4XH4DHO`](https://stellar.expert/explorer/testnet/contract/CBL5NGO4RRE6ALOL4FB46BW5EXGLMVKFEFYADQTMXOHXPIQ3S4XH4DHO)
-- Transaction `verify` avec la vraie preuve (résultat `true`) : [`a9a902c5…c458f4321c`](https://stellar.expert/explorer/testnet/tx/a9a902c579d90eac07f4294005ee5b879a85d7d4043bff708122f2c458f4321c)
-- Même preuve avec une entrée publique modifiée (simulation) : `false`
-
-Détails dans `deployments/testnet.md`.
-
-## Registre des engagements sur le testnet (jour 3)
-
-Déployé le 20 décembre 2026 avec `npm run day3` :
-
-- Registre : [`CD2MHCYLAC5XLIX4KUTH2AYN33O32I57PN4MB33SWZWXG5WITTPWCWFY`](https://stellar.expert/explorer/testnet/contract/CD2MHCYLAC5XLIX4KUTH2AYN33O32I57PN4MB33SWZWXG5WITTPWCWFY)
-- Oracle de démo : [`CD3CSWM36SJHTCHLKGX6UARRNRVZR6OKJCPUQTPLK3V53QXSNXSVDJLL`](https://stellar.expert/explorer/testnet/contract/CD3CSWM36SJHTCHLKGX6UARRNRVZR6OKJCPUQTPLK3V53QXSNXSVDJLL)
-- 4 engagements envoyés, accumulateur on-chain identique au calcul hors chaîne. Second engagement dans la même période refusé (erreur #3).
-
-Toutes les transactions sont dans `deployments/testnet-day3.md`.
-
-## How to run
-
-Prérequis : voir `SETUP.md` (Node 22, circom 2, Rust, Stellar CLI 30.0.1).
+## Tests
 
 ```
-npm install
-npm run day1        # circuit et preuve hors chaîne
-cargo test          # tests des contrats (vérificateur : 7, registre : 12)
-npm run day2        # déploiement et vérification sur le testnet Stellar
-npm run day3        # registre : inscription, 4 engagements, comparaison de l'accumulateur
-npm run day4        # circuit de performance : setup, 1 preuve valide, 7 cas refusés
-npm run demo        # démo complète sur le testnet (jour 6)
-npm run web         # page web du profil et des déclarations (jour 7)
+cargo test         # 19 contract tests (verifier: 7, registry: 12)
+npm run day4       # circuit: trusted setup, 1 valid claim proved, 7 cheating attempts rejected
 ```
 
-## Ce qui est simulé ou provisoire
+What the tests cover:
 
-- Setup Groth16 fait localement par une seule personne : acceptable pour une démo, pas pour la production.
-- Prix fournis par un oracle de démo dont l'admin fixe la valeur. Branchement sur Reflector testnet prévu si le temps le permet.
-- On prouve la performance de positions déclarées en temps réel, pas de trades exécutés chez un broker.
-- Un trader peut choisir sa meilleure fenêtre de 16 périodes. Le registre garde toutes les déclarations et toutes les périodes, ce qui rend ce tri visible.
+- **Hash compatibility:** the registry's Poseidon accumulator equals the circomlib value on a shared test vector.
+- **Registry rules:** one commitment per period, registration required, stale or missing price rejected, non-canonical field element rejected, trader signature required.
+- **Circuit:** a true claim proves; a return overstated by 0.01 %, an understated drawdown, a position edited afterwards, an invented price, a wrong window start, exposure above capital and a drawdown above 100 % all fail.
+- **Claims:** a true claim is verified and stored; an overstated return, understated drawdown or smaller capital is rejected; an incomplete window, a shifted window and another trader replaying the proof are rejected.
+
+Costs measured in tests: about 2.2 M CPU instructions per commitment and about 32 M per `verify_claim`, well inside Soroban limits.
+
+## What is mocked or limited (honest list)
+
+- **Declared positions, not broker fills.** The proof covers positions committed in real time, not trades executed at a broker. That is exactly the signal-seller use case, and it is already impossible to fake after the fact.
+- **Demo oracle in the one-command demo.** Its admin sets the prices so judges can replay the demo in minutes. The live session uses the real Reflector testnet oracle.
+- **Local trusted setup.** The Groth16 setup was done by one person. Fine for a demo, not for production (a multi-party ceremony would be needed).
+- **Window selection.** A trader could prove only their best 16-period window. The registry keeps every commitment and every claim with its window, so cherry-picking is visible.
+- **Multiple accounts.** A trader could run several accounts and show the best one. Account age and the full claim history are public; a stake or an identity layer is future work.
+- **Return claims are non-negative.** The circuit proves `return >= rmin` with `rmin >= 0`.
+
+## Roadmap
+
+Sharpe ratio claims (mean² >= s² × variance, no division in-circuit), several assets per proof, N = 32 periods, recursive aggregation of windows, and a hosted version of the profile page.
+
+## License
+
+MIT. A French version of this README is in [README.fr.md](README.fr.md).

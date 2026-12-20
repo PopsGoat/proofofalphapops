@@ -78,7 +78,7 @@ pub enum Error {
     NonCanonicalCommitment = 4,
     /// L'oracle n'a pas de prix, ou un prix nul ou negatif.
     NoPrice = 5,
-    /// Le prix de l'oracle date de plus d'une periode.
+    /// Le prix de l'oracle date de plus de deux periodes.
     StalePrice = 6,
     /// La fenetre de 16 engagements n'est pas encore complete.
     WindowNotCommitted = 7,
@@ -248,7 +248,8 @@ impl Registry {
         if p.price <= 0 {
             return Err(Error::NoPrice);
         }
-        if p.timestamp + epoch_secs < now {
+        // Tolerance de deux periodes : Reflector publie toutes les 5 minutes avec un leger retard.
+        if p.timestamp + 2 * epoch_secs < now {
             return Err(Error::StalePrice);
         }
         let price_u = U256::from_u128(&env, p.price as u128);
