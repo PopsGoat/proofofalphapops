@@ -57,11 +57,11 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 
 **One-command demo** (`npm run demo`, 2026-12-20):
 
-- Registry: [`CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ`](https://stellar.expert/explorer/testnet/contract/CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ)
-- Verifier (performance circuit): [`CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG`](https://stellar.expert/explorer/testnet/contract/CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG)
-- Demo oracle: [`CC5GWO7VJF67IRGI234L4ICUIDTNWSQOLEQFLUMYRSQX5QCQQU5DQFMH`](https://stellar.expert/explorer/testnet/contract/CC5GWO7VJF67IRGI234L4ICUIDTNWSQOLEQFLUMYRSQX5QCQQU5DQFMH)
+- Registry: [`CC5RQWGMOFTKEZM2ZYYVZYUEVFVDXG3C3V46LPECA7CYU4IA6BWIYBIJ`](https://stellar.expert/explorer/testnet/contract/CC5RQWGMOFTKEZM2ZYYVZYUEVFVDXG3C3V46LPECA7CYU4IA6BWIYBIJ)
+- Verifier (performance circuit): [`CBDV2COI3T6W4D2W3R2PZGWLP4TE6MNCAOK545XYGYDGEBHHPGV4HO2S`](https://stellar.expert/explorer/testnet/contract/CBDV2COI3T6W4D2W3R2PZGWLP4TE6MNCAOK545XYGYDGEBHHPGV4HO2S)
+- Demo oracle: [`CD2TLTGYTFPPRHXCQQ72A5UBTD6DKYQRSWTVFQA5WBTAIDV57G5Y2AL4`](https://stellar.expert/explorer/testnet/contract/CD2TLTGYTFPPRHXCQQ72A5UBTD6DKYQRSWTVFQA5WBTAIDV57G5Y2AL4)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 12.38 %, max drawdown <= 1.38 %, commitments 0 to 15): [`b0f8b328…1e28a960`](https://stellar.expert/explorer/testnet/tx/b0f8b32800c75d47f465b64f42311237eae39c533ceecd5e8aabefc21e28a960)
+- 16 commitments, then **verified claim** (return >= 12.38 %, max drawdown <= 1.38 %, commitments 0 to 15): [`8618c7a8…20c374d2`](https://stellar.expert/explorer/testnet/tx/8618c7a8536f7fbd59940280cddfe55d1f1a9c9cd1511022ccb68b5020c374d2)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 
 Every transaction hash (registration, each commitment, each claim) is in `deployments/`.
