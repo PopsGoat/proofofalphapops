@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# ProofOfAlpha - demo complete en une commande, sur le testnet Stellar (jour 6).
+#
+#   1. deploie l'oracle de demo, le verificateur (cle du circuit de performance) et le registre ;
+#   2. inscrit un trader, qui engage une position secrete a chaque periode pendant 16 periodes,
+#      pendant que l'oracle publie les prix ;
+#   3. le trader calcule sa performance, genere une preuve ZK et la fait verifier par le registre ;
+#   4. une declaration exageree de 0,01 % est refusee (simulation).
+#
+# Prerequis : Node 22, Rust + cible wasm32v1-none, Stellar CLI 30.0.1 (circom n'est pas
+# necessaire : le circuit compile et la cle de preuve sont dans artifacts/).
+# Testnet uniquement. Duree : environ 5 minutes (16 periodes de 10 s plus les transactions).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+NETWORK=testnet
+KEY="${STELLAR_ACCOUNT:-proofofalpha-deployer}"
+EPOCH_SECS="${EPOCH_SECS:-10}"
+CAPITAL=2000000000          # 200 USD a 7 decimales
+SECRET=".trader/demo.json"  # positions et sels du trader : restent sur la machine
+LOG=deployments/demo_testnet.log
+mkdir -p deployments .trader build
+rm -f "$SECRET"; : > "$LOG"
+TMP=$(mktemp)
+
+txhash() { grep -oE 'Signing transaction: [0-9a-f]{64}' "$1" | tail -n 1 | awk '{print $3}'; }
+run() { local out="$1"; shift; "$@" > "$out" 2>&1 || { cat "$out"; exit 1; }; cat "$out" >> "$LOG"; tail -n 1 "$out" | tr -d '"'; }
+try_run() { local out="$1"; shift; if "$@" > "$out" 2>&1; then cat "$out" >> "$LOG"; return 0; else return 1; fi; }
+inv() { stellar contract invoke --id "$1" --source-account "$KEY" --network "$NETWORK" "${@:2}"; }
+
+[ -d node_modules ] || npm install --silent
+
+echo "== 1. Compilation des contrats"
+stellar contract build > /dev/null 2>&1 || stellar contract build
+
+echo "== 2. Compte de test ($KEY) finance par friendbot"
+if stellar keys address "$KEY" >/dev/null 2>&1; then
+  stellar keys fund "$KEY" --network "$NETWORK" > /dev/null 2>&1 || true
+else
+  stellar keys generate "$KEY" --network "$NETWORK" --fund > /dev/null
+fi
+ADDR=$(stellar keys address "$KEY")
+echo "Trader : $ADDR"
+
+echo "== 3. Deploiement des contrats"
+ORACLE=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/demo_oracle.wasm \
+  --source-account "$KEY" --network "$NETWORK" -- --admin "$ADDR" --decimals 7)
+echo "Oracle de demo : $ORACLE"
+VERIFIER=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/groth16_verifier.wasm \
+  --source-account "$KEY" --network "$NETWORK" -- --vk "$(cat fixtures/perf/vk.json)")
+echo "Verificateur : $VERIFIER"
+REGISTRY=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/registry.wasm \
+  --source-account "$KEY" --network "$NETWORK" -- \
+  --oracle "$ORACLE" --asset '{"Other":"XLM"}' --epoch_secs "$EPOCH_SECS" --verifier "$VERIFIER")
+echo "Registre : $REGISTRY"
+
+echo "== 4. Inscription"
+run "$TMP" inv "$REGISTRY" --send=yes -- register --trader "$ADDR" > /dev/null
+REG_TX=$(txhash "$TMP")
+
+echo "== 5. 16 periodes : l'oracle publie le prix, le trader engage sa position secrete"
+PRICES=($(node -p 'require("./scripts/lib/demo_history").PRICES.join(" ")'))
+POSITIONS=($(node -p 'require("./scripts/lib/demo_history").POSITIONS.join(" ")'))
+COMMIT_TXS=()
+for i in $(seq 0 15); do
+  T0=$(date +%s)
+  run "$TMP" inv "$ORACLE" --send=yes -- set_price --asset '{"Other":"XLM"}' --price "${PRICES[$i]}" > /dev/null
+  C=$(node scripts/trader.js commit "${POSITIONS[$i]}" "$SECRET")
+  for try in 1 2 3; do
+    if try_run "$TMP" inv "$REGISTRY" --send=yes -- commit --trader "$ADDR" --commitment "$C"; then break; fi
+    grep -q 'Contract, #3' "$TMP" || { cat "$TMP"; exit 1; }   # periode pas encore changee : on attend
+    [ "$try" -eq 3 ] && { cat "$TMP"; exit 1; }
+    sleep 3
+  done
+  COMMIT_TXS+=("$(txhash "$TMP")")
+  printf "  periode %2d : prix %s, engagement %s...\n" "$i" "${PRICES[$i]}" "${C:0:16}"
+  if [ "$i" -lt 15 ]; then
+    WAIT=$(( EPOCH_SECS + 1 - ($(date +%s) - T0) )); [ "$WAIT" -gt 0 ] && sleep "$WAIT"
+  fi
+done
+
+echo "== 6. Le trader genere sa preuve (hors chaine, positions jamais revelees)"
+node scripts/prove.js --registry "$REGISTRY" --trader "$ADDR" --source "$KEY" --secret "$SECRET" \
+  --capital "$CAPITAL" --network "$NETWORK" --out build/claim
+RMIN=$(node -p 'require("./build/claim/claim.json").rmin_bps')
+DDMAX=$(node -p 'require("./build/claim/claim.json").ddmax_bps')
+
+echo "== 7. Verification de la declaration par le registre (transaction envoyee)"
+IDX=$(run "$TMP" inv "$REGISTRY" --send=yes -- verify_claim --trader "$ADDR" --from 0 \
+  --capital "$CAPITAL" --rmin_bps "$RMIN" --ddmax_bps "$DDMAX" --proof "$(cat build/claim/proof.json)")
+CLAIM_TX=$(txhash "$TMP")
+echo "Declaration n. $IDX verifiee : rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %"
+echo "Transaction : $CLAIM_TX"
+
+echo "== 8. Test negatif (simulation) : la meme preuve avec un rendement exagere de 0,01 %"
+NEG=$(inv "$REGISTRY" --send=no -- verify_claim --trader "$ADDR" --from 0 --capital "$CAPITAL" \
+  --rmin_bps "$((RMIN + 1))" --ddmax_bps "$DDMAX" --proof "$(cat build/claim/proof.json)" 2>&1 \
+  | grep -oE 'Error\(Contract, #[0-9]+\)' | head -n 1 || true)
+echo "Resultat : ${NEG:-accepte (inattendu)}"
+
+node -e '
+const [o,v,r,t,rt,ct,rmin,dd,cap,neg,e]=process.argv.slice(1); const commits=process.argv.slice(12);
+require("fs").writeFileSync("deployments/demo.json", JSON.stringify({network:"testnet",oracle:o,verifier:v,registry:r,trader:t,
+ epoch_secs:Number(e),register_tx:rt,commit_txs:commits,claim_tx:ct,claim:{from:0,to:15,rmin_bps:Number(rmin),ddmax_bps:Number(dd),capital:cap},
+ negative_test:neg||null,date:new Date().toISOString()},null,2)+"\n")' \
+ "$ORACLE" "$VERIFIER" "$REGISTRY" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RMIN" "$DDMAX" "$CAPITAL" "$NEG" "$EPOCH_SECS" "${COMMIT_TXS[@]}"
+
+{
+  echo "# Demo testnet (jour 6)"
+  echo
+  echo "Generee par \`npm run demo\` le $(date -u '+%d/%m/%Y a %H:%M UTC')."
+  echo
+  echo "- Registre : \`$REGISTRY\` (periode de $EPOCH_SECS s)"
+  echo "- Verificateur (circuit de performance) : \`$VERIFIER\`"
+  echo "- Oracle de demo (SEP-40) : \`$ORACLE\`"
+  echo "- Trader : \`$ADDR\`"
+  echo "- Inscription : \`$REG_TX\`"
+  echo "- 16 engagements : voir \`deployments/demo.json\` (champ commit_txs)"
+  echo "- **Declaration verifiee** (rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %, engagements 0 a 15) : \`$CLAIM_TX\`"
+  echo "- Meme preuve, rendement exagere de 0,01 % (simulation) : \`${NEG:-accepte}\` (#9 = InvalidProof)"
+  echo "- Explorateur : https://stellar.expert/explorer/testnet/contract/$REGISTRY"
+} > deployments/testnet-demo.md
+cat deployments/testnet-demo.md
+rm -f "$TMP"
+[ "$NEG" = "Error(Contract, #9)" ]

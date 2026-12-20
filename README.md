@@ -4,7 +4,30 @@ Un trader prouve sur Stellar que sa stratégie a fait au moins X % avec un drawd
 
 Projet pour Stellar Hacks: Full Orbit (DoraHacks). Travail en cours.
 
-## État actuel (jours 1 à 5)
+## Démo en une commande (testnet)
+
+```
+npm install
+npm run demo
+```
+
+En 4 minutes environ, le script déploie l'oracle de démo, le vérificateur et le registre, inscrit un trader qui engage une position secrète à chaque période pendant 16 périodes, génère la preuve ZK de sa performance et la fait vérifier par le registre. Il vérifie aussi qu'une déclaration exagérée de 0,01 % est refusée. Prérequis : Node 22, Rust avec la cible `wasm32v1-none` et Stellar CLI 30.0.1 (voir `SETUP.md`, circom n'est pas nécessaire).
+
+Dernière exécution, le 20 décembre 2026 :
+
+- Registre : [`CBFRYT75TBTNZXOK7QQIRXDQCPLJI2KRYIVYP4YZA4T47ZZ2KHNK2GWK`](https://stellar.expert/explorer/testnet/contract/CBFRYT75TBTNZXOK7QQIRXDQCPLJI2KRYIVYP4YZA4T47ZZ2KHNK2GWK)
+- Vérificateur du circuit de performance : [`CAVZHGD2GLHFZZ7QATI7NV45WY4FM2DXVTWJE7OG2TQ56YVFLNBSRNOE`](https://stellar.expert/explorer/testnet/contract/CAVZHGD2GLHFZZ7QATI7NV45WY4FM2DXVTWJE7OG2TQ56YVFLNBSRNOE)
+- Déclaration vérifiée on-chain (rendement >= 12,38 %, drawdown <= 1,38 %, sur 16 engagements) : [`081f457c…f47944d0`](https://stellar.expert/explorer/testnet/tx/081f457c1aa345309a0ac1d5bc4b247eb672d90936d218475596f560f47944d0)
+- Même preuve avec un rendement exagéré de 0,01 % : refusée (erreur #9, `InvalidProof`)
+
+Toutes les transactions (inscription, 16 engagements, déclaration) sont dans `deployments/testnet-demo.md` et `deployments/demo.json`.
+
+## Outils du trader
+
+- `node scripts/trader.js commit <position>` : génère un sel, calcule l'engagement à envoyer au registre et garde position et sel dans `.trader/` (jamais publié).
+- `node scripts/prove.js --registry <id> --trader <adresse> --secret <fichier>` : lit les prix et accumulateurs stockés par le registre, calcule rendement et drawdown, génère la preuve et l'écrit au format du contrat, prête pour `verify_claim`.
+
+## État actuel (jours 1 à 6)
 
 - `circuits/commitment.circom` : circuit jouet. Il prouve la connaissance d'une position et d'un sel tels que Poseidon(position, sel) = engagement public.
 - `scripts/make_input.js` : génère une position, un sel aléatoire et l'engagement correspondant.
@@ -54,6 +77,7 @@ cargo test          # tests des contrats (vérificateur : 7, registre : 12)
 npm run day2        # déploiement et vérification sur le testnet Stellar
 npm run day3        # registre : inscription, 4 engagements, comparaison de l'accumulateur
 npm run day4        # circuit de performance : setup, 1 preuve valide, 7 cas refusés
+npm run demo        # démo complète sur le testnet (jour 6)
 ```
 
 ## Ce qui est simulé ou provisoire
