@@ -7,6 +7,10 @@ use std::string::String;
 const VK_JSON: &str = include_str!("../../../fixtures/vk.json");
 const PROOF_JSON: &str = include_str!("../../../fixtures/proof.json");
 const PUBLIC_JSON: &str = include_str!("../../../fixtures/public_inputs.json");
+// Jour 4 : circuit de performance (5 entrees publiques)
+const PERF_VK_JSON: &str = include_str!("../../../fixtures/perf/vk.json");
+const PERF_PROOF_JSON: &str = include_str!("../../../fixtures/perf/proof.json");
+const PERF_PUBLIC_JSON: &str = include_str!("../../../fixtures/perf/public_inputs.json");
 
 fn hex_to_bytes<const N: usize>(env: &Env, hex: &str) -> BytesN<N> {
     assert_eq!(hex.len(), N * 2, "longueur hex inattendue");
@@ -33,9 +37,13 @@ fn dec_to_u256(env: &Env, dec: &str) -> U256 {
 }
 
 fn load(env: &Env) -> (VerificationKey, Proof, Vec<U256>) {
-    let vk: serde_json::Value = serde_json::from_str(VK_JSON).unwrap();
-    let pr: serde_json::Value = serde_json::from_str(PROOF_JSON).unwrap();
-    let pubs: std::vec::Vec<String> = serde_json::from_str(PUBLIC_JSON).unwrap();
+    load_from(env, VK_JSON, PROOF_JSON, PUBLIC_JSON)
+}
+
+fn load_from(env: &Env, vk_json: &str, proof_json: &str, public_json: &str) -> (VerificationKey, Proof, Vec<U256>) {
+    let vk: serde_json::Value = serde_json::from_str(vk_json).unwrap();
+    let pr: serde_json::Value = serde_json::from_str(proof_json).unwrap();
+    let pubs: std::vec::Vec<String> = serde_json::from_str(public_json).unwrap();
 
     let s = |v: &serde_json::Value| String::from(v.as_str().unwrap());
     let mut ic = Vec::new(env);
@@ -119,4 +127,22 @@ fn cout_de_verification() {
     env.cost_estimate().budget().reset_default();
     assert!(client.verify(&proof, &inputs));
     std::println!("CPU instructions : {}", env.cost_estimate().budget().cpu_instruction_cost());
+}
+
+#[test]
+fn preuve_de_performance_acceptee() {
+    let env = Env::default();
+    env.cost_estimate().budget().reset_unlimited();
+    let (vk, proof, inputs) = load_from(&env, PERF_VK_JSON, PERF_PROOF_JSON, PERF_PUBLIC_JSON);
+    assert_eq!(inputs.len(), 5);
+    let id = env.register(Groth16Verifier, (vk,));
+    let client = Groth16VerifierClient::new(&env, &id);
+    env.cost_estimate().budget().reset_default();
+    assert!(client.verify(&proof, &inputs));
+    std::println!("CPU instructions (performance) : {}", env.cost_estimate().budget().cpu_instruction_cost());
+
+    // Rendement declare plus haut d'un point de base : refuse
+    let mut bad = inputs.clone();
+    bad.set(3, inputs.get_unchecked(3).add(&U256::from_u32(&env, 1)));
+    assert!(!client.verify(&proof, &bad));
 }
