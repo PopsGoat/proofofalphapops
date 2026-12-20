@@ -4,7 +4,7 @@ Un trader prouve sur Stellar que sa stratégie a fait au moins X % avec un drawd
 
 Projet pour Stellar Hacks: Full Orbit (DoraHacks). Travail en cours.
 
-## État actuel (jours 1 et 2)
+## État actuel (jours 1 à 3)
 
 - `circuits/commitment.circom` : circuit jouet. Il prouve la connaissance d'une position et d'un sel tels que Poseidon(position, sel) = engagement public.
 - `scripts/make_input.js` : génère une position, un sel aléatoire et l'engagement correspondant.
@@ -13,6 +13,11 @@ Projet pour Stellar Hacks: Full Orbit (DoraHacks). Travail en cours.
 - `scripts/to_soroban.js` : convertit la sortie de snarkjs au format du contrat (points G2 en c1 puis c0).
 - `fixtures/` : clé, preuve et entrée publique du jour 1, déjà converties.
 - `scripts/day2_deploy.sh` : déploie le vérificateur sur le testnet et y vérifie la preuve.
+- `contracts/registry` (jour 3) : registre des engagements. Le trader s'inscrit, puis envoie une fois par période l'engagement de sa position, c = Poseidon(position, sel). Le contrat refuse un second engagement dans la même période, lit lui-même le prix chez l'oracle et met à jour l'accumulateur acc = Poseidon(acc_précédent, c, prix). L'historique ne peut plus être réécrit et le trader ne choisit pas ses prix. Environ 2,2 millions d'instructions CPU par engagement.
+- `contracts/demo-oracle` (jour 3) : oracle de démo avec l'interface SEP-40 de Reflector (`lastprice`, `decimals`), prix fixé par l'admin pour que la démo soit rejouable. Le registre peut pointer vers Reflector sans changement de code.
+- `scripts/trader.js` et `scripts/lib/chain.js` : outil du trader. Il génère le sel, calcule l'engagement et garde positions et sels sur sa machine, dans `.trader/` (jamais publié). Positions signées de -32768 à 32767, encodées avec un décalage de 32768.
+- `fixtures/registry_vectors.json` : historique de test calculé avec circomlibjs. Les tests du registre vérifient que le contrat trouve exactement les mêmes accumulateurs, donc que le Poseidon du contrat est celui du circuit.
+- `scripts/day3_deploy.sh` : déploie oracle et registre sur le testnet, inscrit un trader, envoie 4 engagements et compare l'accumulateur on-chain au calcul hors chaîne.
 
 ## Déploiement testnet (jour 2)
 
@@ -24,6 +29,16 @@ Vérifié sur le testnet Stellar le 20 décembre 2026 avec `npm run day2` :
 
 Détails dans `deployments/testnet.md`.
 
+## Registre des engagements sur le testnet (jour 3)
+
+Déployé le 20 décembre 2026 avec `npm run day3` :
+
+- Registre : [`CD2MHCYLAC5XLIX4KUTH2AYN33O32I57PN4MB33SWZWXG5WITTPWCWFY`](https://stellar.expert/explorer/testnet/contract/CD2MHCYLAC5XLIX4KUTH2AYN33O32I57PN4MB33SWZWXG5WITTPWCWFY)
+- Oracle de démo : [`CD3CSWM36SJHTCHLKGX6UARRNRVZR6OKJCPUQTPLK3V53QXSNXSVDJLL`](https://stellar.expert/explorer/testnet/contract/CD3CSWM36SJHTCHLKGX6UARRNRVZR6OKJCPUQTPLK3V53QXSNXSVDJLL)
+- 4 engagements envoyés, accumulateur on-chain identique au calcul hors chaîne. Second engagement dans la même période refusé (erreur #3).
+
+Toutes les transactions sont dans `deployments/testnet-day3.md`.
+
 ## How to run
 
 Prérequis : voir `SETUP.md` (Node 22, circom 2, Rust, Stellar CLI 30.0.1).
@@ -31,11 +46,14 @@ Prérequis : voir `SETUP.md` (Node 22, circom 2, Rust, Stellar CLI 30.0.1).
 ```
 npm install
 npm run day1        # circuit et preuve hors chaîne
-cargo test          # tests du contrat vérificateur (6 tests)
+cargo test          # tests des contrats (vérificateur : 6, registre : 7)
 npm run day2        # déploiement et vérification sur le testnet Stellar
+npm run day3        # registre : inscription, 4 engagements, comparaison de l'accumulateur
 ```
 
 ## Ce qui est simulé ou provisoire
 
 - Setup Groth16 fait localement par une seule personne : acceptable pour une démo, pas pour la production.
-- Pas encore de registre des engagements ni de circuit de performance : prévus aux jours 3 à 5.
+- Prix fournis par un oracle de démo dont l'admin fixe la valeur. Branchement sur Reflector testnet prévu si le temps le permet.
+- On prouve la performance de positions déclarées en temps réel, pas de trades exécutés chez un broker.
+- Pas encore de circuit de performance ni de vérification des déclarations sur le registre : prévus aux jours 4 et 5.

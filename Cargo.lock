@@ -528,6 +528,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
+name = "demo-oracle"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1423,6 +1430,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "registry"
+version = "0.1.0"
+dependencies = [
+ "demo-oracle",
+ "serde_json",
+ "soroban-poseidon",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "rfc6979"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1765,6 +1782,15 @@ dependencies = [
  "stellar-xdr",
  "thiserror",
  "wasmparser",
+]
+
+[[package]]
+name = "soroban-poseidon"
+version = "30.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96e2416091aa716067ae2fb1e1e375f4404d7939d27bf5f49ff5e421d5b39815"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]

@@ -6,3 +6,4 @@ build/
 target/
 test_snapshots/
 .stellar/
+.trader/

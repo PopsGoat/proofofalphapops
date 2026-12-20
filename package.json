@@ -2,12 +2,14 @@
   "name": "proofofalpha",
   "version": "0.1.0",
   "private": true,
-  "description": "ProofOfAlpha - jour 1 : circuit jouet d'engagement Poseidon",
+  "description": "ProofOfAlpha - preuve ZK de track record de trading sur Stellar",
   "scripts": {
     "input": "node scripts/make_input.js",
     "day1": "bash scripts/day1.sh",
     "day2": "bash scripts/day2_deploy.sh",
-    "convert": "node scripts/to_soroban.js build fixtures"
+    "convert": "node scripts/to_soroban.js build fixtures",
+    "day3": "bash scripts/day3_deploy.sh",
+    "vectors": "node scripts/make_vectors.js"
   },
   "dependencies": {
     "circomlib": "2.0.5",
