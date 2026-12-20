@@ -12,11 +12,15 @@
     "vectors": "node scripts/make_vectors.js",
     "day4": "bash scripts/day4.sh",
     "demo": "bash scripts/demo.sh",
-    "prove": "node scripts/prove.js"
+    "prove": "node scripts/prove.js",
+    "web": "node scripts/serve.js"
   },
   "dependencies": {
     "circomlib": "2.0.5",
     "circomlibjs": "0.1.7",
     "snarkjs": "0.8.1"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "^17.4.0"
   }
 }

@@ -117,6 +117,8 @@ pub struct Claim {
     /// Drawdown maximum prouve, en points de base.
     pub ddmax_bps: u32,
     pub verified_at: u64,
+    /// Ledger de la verification (permet de retrouver la transaction via les evenements).
+    pub ledger: u32,
 }
 
 /// Un engagement enregistre, avec le prix lu par le contrat.
@@ -330,7 +332,15 @@ impl Registry {
             return Err(Error::InvalidProof);
         }
 
-        let claim = Claim { from, to, capital, rmin_bps, ddmax_bps, verified_at: env.ledger().timestamp() };
+        let claim = Claim {
+            from,
+            to,
+            capital,
+            rmin_bps,
+            ddmax_bps,
+            verified_at: env.ledger().timestamp(),
+            ledger: env.ledger().sequence(),
+        };
         let index = t.claims;
         let ckey = DataKey::Claim(trader.clone(), index);
         env.storage().persistent().set(&ckey, &claim);

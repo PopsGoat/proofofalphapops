@@ -15,19 +15,27 @@ En 4 minutes environ, le script déploie l'oracle de démo, le vérificateur et 
 
 Dernière exécution, le 20 décembre 2026 :
 
-- Registre : [`CBFRYT75TBTNZXOK7QQIRXDQCPLJI2KRYIVYP4YZA4T47ZZ2KHNK2GWK`](https://stellar.expert/explorer/testnet/contract/CBFRYT75TBTNZXOK7QQIRXDQCPLJI2KRYIVYP4YZA4T47ZZ2KHNK2GWK)
-- Vérificateur du circuit de performance : [`CAVZHGD2GLHFZZ7QATI7NV45WY4FM2DXVTWJE7OG2TQ56YVFLNBSRNOE`](https://stellar.expert/explorer/testnet/contract/CAVZHGD2GLHFZZ7QATI7NV45WY4FM2DXVTWJE7OG2TQ56YVFLNBSRNOE)
-- Déclaration vérifiée on-chain (rendement >= 12,38 %, drawdown <= 1,38 %, sur 16 engagements) : [`081f457c…f47944d0`](https://stellar.expert/explorer/testnet/tx/081f457c1aa345309a0ac1d5bc4b247eb672d90936d218475596f560f47944d0)
+- Registre : [`CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ`](https://stellar.expert/explorer/testnet/contract/CAPY4YJJA7R6DKXOV4J6OOPDGXOXKNO3HWL5XGBXAUBUIH5FIGIG6CFQ)
+- Vérificateur du circuit de performance : [`CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG`](https://stellar.expert/explorer/testnet/contract/CCIXPVI5WV5NT7MACKTP6RCR6KGFUQY5LHBFOIB6ZYEOREXESXGD6OPG)
+- Déclaration vérifiée on-chain (rendement >= 12,38 %, drawdown <= 1,38 %, sur 16 engagements) : [`b0f8b328…1e28a960`](https://stellar.expert/explorer/testnet/tx/b0f8b32800c75d47f465b64f42311237eae39c533ceecd5e8aabefc21e28a960)
 - Même preuve avec un rendement exagéré de 0,01 % : refusée (erreur #9, `InvalidProof`)
 
 Toutes les transactions (inscription, 16 engagements, déclaration) sont dans `deployments/testnet-demo.md` et `deployments/demo.json`.
+
+## Page web (jour 7)
+
+```
+npm run web
+```
+
+Puis ouvrir http://localhost:8080/web/. La page lit directement le registre sur le testnet, sans portefeuille ni serveur : profil du trader, déclarations vérifiées (rendement minimum, drawdown maximum, capital, lien vers la transaction) et historique des engagements avec les prix enregistrés par le contrat. Les positions restent affichées comme « hidden ». Par défaut elle montre la dernière démo, et `?registry=...&trader=...` permet d'afficher n'importe quel trader. `node scripts/web_check.js` fait la même lecture en ligne de commande.
 
 ## Outils du trader
 
 - `node scripts/trader.js commit <position>` : génère un sel, calcule l'engagement à envoyer au registre et garde position et sel dans `.trader/` (jamais publié).
 - `node scripts/prove.js --registry <id> --trader <adresse> --secret <fichier>` : lit les prix et accumulateurs stockés par le registre, calcule rendement et drawdown, génère la preuve et l'écrit au format du contrat, prête pour `verify_claim`.
 
-## État actuel (jours 1 à 6)
+## État actuel (jours 1 à 7)
 
 - `circuits/commitment.circom` : circuit jouet. Il prouve la connaissance d'une position et d'un sel tels que Poseidon(position, sel) = engagement public.
 - `scripts/make_input.js` : génère une position, un sel aléatoire et l'engagement correspondant.
@@ -78,6 +86,7 @@ npm run day2        # déploiement et vérification sur le testnet Stellar
 npm run day3        # registre : inscription, 4 engagements, comparaison de l'accumulateur
 npm run day4        # circuit de performance : setup, 1 preuve valide, 7 cas refusés
 npm run demo        # démo complète sur le testnet (jour 6)
+npm run web         # page web du profil et des déclarations (jour 7)
 ```
 
 ## Ce qui est simulé ou provisoire

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProofOfAlpha · verified trading track records on Stellar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>ProofOfAlpha</h1>
+  <p class="tag">Trading track records proven with zero-knowledge proofs on Stellar. Positions stay secret, history cannot be rewritten.</p>
+</header>
+
+<main>
+  <form id="lookup">
+    <label>Registry contract <input id="registry" spellcheck="false" required></label>
+    <label>Trader address <input id="trader" spellcheck="false" required></label>
+    <button type="submit">Load profile</button>
+  </form>
+  <p id="status" class="muted">Reading the Stellar testnet…</p>
+
+  <section id="profile" hidden>
+    <div class="cards">
+      <div class="card"><span class="label">Trader</span><span id="p-trader" class="mono"></span></div>
+      <div class="card"><span class="label">Registered</span><span id="p-start"></span></div>
+      <div class="card"><span class="label">Commitments</span><span id="p-count"></span></div>
+      <div class="card"><span class="label">Period</span><span id="p-epoch"></span></div>
+    </div>
+
+    <h2>Verified claims</h2>
+    <div id="claims"></div>
+
+    <h2>Committed history</h2>
+    <p class="muted">Each period the trader commits Poseidon(position, salt) and the contract records the oracle price. Positions are never revealed.</p>
+    <svg id="chart" viewBox="0 0 640 180" preserveAspectRatio="none" role="img" aria-label="Committed prices"></svg>
+    <table>
+      <thead><tr><th>#</th><th>Time (UTC)</th><th>Price</th><th>Position</th><th>Commitment</th></tr></thead>
+      <tbody id="commits"></tbody>
+    </table>
+  </section>
+
+  <section class="how">
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Commit in real time.</b> The trader sends a hash of each position to the registry contract, once per period. The past cannot be edited.</li>
+      <li><b>Prices anchored on-chain.</b> The contract reads the price from an oracle (SEP-40 interface) and chains it with the commitment in a Poseidon accumulator.</li>
+      <li><b>Prove, don't show.</b> A Groth16 circuit recomputes the chain, the PnL, the equity peak and the drawdown from the secret positions. The registry verifies the proof with Stellar's native BN254 functions and records the claim.</li>
+    </ol>
+    <p class="muted">Testnet demo: prices come from a demo oracle set by its admin, and positions are declared, not broker-executed trades.</p>
+  </section>
+</main>
+
+<footer class="muted">Built for Stellar Hacks: Full Orbit · <a href="https://github.com/PopsGoat/proofofalphapops">source on GitHub</a></footer>
+
+<script src="vendor/stellar-sdk.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.4.0/dist/stellar-sdk.min.js'"></script>
+<script src="reader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
