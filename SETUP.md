@@ -66,11 +66,11 @@ Cette clé reste sur ton PC. Ne la mets jamais dans le repo.
 
 ## 8. Le projet
 
-1. Crée un repo public sur GitHub, par exemple `proofofalpha`, et clone-le dans Ubuntu.
-2. Copie dedans les fichiers de ce dossier (`circuits/`, `scripts/`, `package.json`, `.gitignore`, `README.md`).
-3. Lance :
+Le code est déjà sur GitHub. Dans Ubuntu :
 
 ```
+git clone https://github.com/PopsGoat/proofofalphapops.git
+cd proofofalphapops
 npm install
 npm run day1
 ```
