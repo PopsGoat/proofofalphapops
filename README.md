@@ -14,6 +14,16 @@ Projet pour Stellar Hacks: Full Orbit (DoraHacks). Travail en cours.
 - `fixtures/` : clé, preuve et entrée publique du jour 1, déjà converties.
 - `scripts/day2_deploy.sh` : déploie le vérificateur sur le testnet et y vérifie la preuve.
 
+## Déploiement testnet (jour 2)
+
+Vérifié sur le testnet Stellar le 20 décembre 2026 avec `npm run day2` :
+
+- Contrat groth16-verifier : [`CBL5NGO4RRE6ALOL4FB46BW5EXGLMVKFEFYADQTMXOHXPIQ3S4XH4DHO`](https://stellar.expert/explorer/testnet/contract/CBL5NGO4RRE6ALOL4FB46BW5EXGLMVKFEFYADQTMXOHXPIQ3S4XH4DHO)
+- Transaction `verify` avec la vraie preuve (résultat `true`) : [`a9a902c5…c458f4321c`](https://stellar.expert/explorer/testnet/tx/a9a902c579d90eac07f4294005ee5b879a85d7d4043bff708122f2c458f4321c)
+- Même preuve avec une entrée publique modifiée (simulation) : `false`
+
+Détails dans `deployments/testnet.md`.
+
 ## How to run
 
 Prérequis : voir `SETUP.md` (Node 22, circom 2, Rust, Stellar CLI 30.0.1).
