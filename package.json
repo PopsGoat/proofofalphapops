@@ -13,6 +13,8 @@
     "demo": "bash scripts/demo.sh",
     "prove": "node scripts/prove.js",
     "web": "node scripts/serve.js",
+    "web_check": "node scripts/web_check.js",
+    "leaderboard_check": "node scripts/leaderboard_check.js",
     "test:circuit": "node scripts/day4_test.js artifacts build",
     "test": "cargo test && npm run test:circuit",
     "bots": "bash bots/start.sh",

@@ -45,6 +45,10 @@ async function load(registry, trader) {
     $("p-start").textContent = fmtTime(p.trader.start);
     $("p-count").textContent = p.trader.count;
     $("p-epoch").textContent = p.epochSecs + " s";
+    // Bandeau : donnees de demo (oracle simule) ou traders simules sur les vrais prix Reflector
+    $("banner").textContent = p.epochSecs < 120
+      ? `Demo data (simulated oracle, ${p.epochSecs}-second periods)`
+      : `Simulated trader: paper trading on real Reflector prices (${p.epochSecs / 60}-minute periods)`;
     $("p-seed").innerHTML = p.seedOk
       ? `<span class="badge" title="The hash chain starts from Poseidon(sha256(address)), so another account cannot replay this trader's proofs">verified</span>`
       : `<span style="color:#f85149">mismatch</span>`;
