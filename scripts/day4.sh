@@ -13,14 +13,21 @@ echo "== 1. Compilation du circuit"
 circom circuits/performance.circom --r1cs --wasm -o build -l node_modules | grep -E "constraints|inputs" || true
 
 echo "== 2. Powers of tau (2^15, locale, suffisante pour une demo)"
-if [ ! -f build/pot15_final.ptau ]; then
+if [ ! -f build/pot15_final.ptau ] && [ "$(cat artifacts/performance.r1cs.sha256 2>/dev/null)" != "$(sha256sum build/performance.r1cs | cut -d' ' -f1)" ]; then
   $SNARKJS powersoftau new bn128 15 build/pot15_0000.ptau
   $SNARKJS powersoftau contribute build/pot15_0000.ptau build/pot15_0001.ptau --name="contribution 1" -e="$(rnd)"
   $SNARKJS powersoftau prepare phase2 build/pot15_0001.ptau build/pot15_final.ptau
 fi
 
 echo "== 3. Setup Groth16 du circuit"
-if [ ! -f build/performance_final.zkey ] || [ build/performance.r1cs -nt build/performance_final.zkey ]; then
+# Le setup n'est refait que si le circuit compile a change : sinon on reutilise la cle
+# publiee dans artifacts/, pour que les contrats deployes restent valides.
+R1CS_HASH=$(sha256sum build/performance.r1cs | cut -d' ' -f1)
+if [ -f artifacts/performance_final.zkey ] && [ "$(cat artifacts/performance.r1cs.sha256 2>/dev/null)" = "$R1CS_HASH" ]; then
+  echo "Circuit inchange : cle de preuve d'artifacts/ reutilisee"
+  cp artifacts/performance_final.zkey build/performance_final.zkey
+else
+  echo "Circuit modifie : nouveau setup"
   $SNARKJS groth16 setup build/performance.r1cs build/pot15_final.ptau build/performance_0000.zkey
   $SNARKJS zkey contribute build/performance_0000.zkey build/performance_final.zkey --name="contribution 1" -e="$(rnd)"
 fi
@@ -36,6 +43,8 @@ cp build/perf_proof.json build/perf/proof.json
 cp build/perf_public.json build/perf/public.json
 node scripts/to_soroban.js build/perf fixtures/perf
 cp build/perf_claim.json fixtures/perf/claim.json
+cp build/perf_history.json fixtures/perf/history.json
 mkdir -p artifacts
 cp build/performance_js/performance.wasm build/performance_final.zkey build/performance_vk.json artifacts/
+echo "$R1CS_HASH" > artifacts/performance.r1cs.sha256
 echo "== Termine."

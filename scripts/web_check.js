@@ -9,6 +9,7 @@
   const r = makeReader(S);
   const p = await r.profile(registry, trader);
   if (!p) throw new Error("trader non inscrit");
+  console.log(`Chaine ancree sur l'adresse du trader : ${p.seedOk ? "oui" : "NON"}`);
   console.log(`Trader inscrit, ${p.trader.count} engagements, ${p.trader.claims} declaration(s), periode ${p.epochSecs} s`);
   p.claims.forEach((c, i) => console.log(`Declaration ${i} : engagements ${c.from}-${c.to}, rendement >= ${c.rmin_bps / 100} %, drawdown <= ${c.ddmax_bps / 100} %, Sharpe >= ${c.sharpe_x100 / 100}`));
   console.log("Premier prix :", p.commits[0].price.toString(), " dernier :", p.commits[p.commits.length - 1].price.toString());

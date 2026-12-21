@@ -7,6 +7,12 @@
 //!   2. lit lui-meme le prix chez l'oracle (interface SEP-40, comme Reflector) ;
 //!   3. met a jour l'accumulateur acc_t = Poseidon(acc_{t-1}, c_t, prix_t).
 //! L'historique ne peut donc plus etre reecrit, et le trader ne choisit pas ses prix.
+//!
+//! La chaine de chaque trader part de acc_0 = Poseidon(trader_id), avec
+//! trader_id = sha256(XDR de l'adresse) dont l'octet de poids fort est mis a 0.
+//! Deux traders qui enverraient exactement les memes engagements aux memes prix
+//! obtiennent donc des chaines differentes : une preuve ne peut pas etre rejouee
+//! par un copieur.
 //! Le circuit du jour 4 recalcule la meme chaine a partir des positions secretes.
 //!
 //! Jour 5 : `verify_claim` lit les accumulateurs stockes au debut et a la fin
@@ -17,7 +23,7 @@
 use soroban_poseidon::poseidon_hash;
 use soroban_sdk::{
     bytesn, contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
-    crypto::bn254::Bn254Fr, vec, Address, BytesN, Env, Symbol, Vec, U256,
+    crypto::bn254::Bn254Fr, vec, xdr::ToXdr, Address, Bytes, BytesN, Env, Symbol, Vec, U256,
 };
 
 #[cfg(test)]
@@ -99,7 +105,11 @@ pub struct Trader {
     pub count: u32,
     /// Derniere periode engagee (sans objet tant que count = 0).
     pub last_epoch: u64,
-    /// Accumulateur apres le dernier engagement (0 au depart).
+    /// Identifiant du trader dans le corps BN254 (derive de son adresse).
+    pub trader_id: U256,
+    /// Accumulateur initial : Poseidon(trader_id).
+    pub acc0: U256,
+    /// Accumulateur apres le dernier engagement (acc0 au depart).
     pub acc: U256,
     /// Nombre de declarations verifiees.
     pub claims: u32,
@@ -190,6 +200,19 @@ fn fr_modulus(env: &Env) -> U256 {
     )
 }
 
+/// trader_id = sha256(XDR ScVal de l'adresse), octet de poids fort mis a 0 pour
+/// rester sous le modulo de BN254. Meme calcul dans scripts/lib/chain.js et web/reader.js.
+pub fn trader_id(env: &Env, trader: &Address) -> U256 {
+    let mut h = env.crypto().sha256(&trader.clone().to_xdr(env)).to_array();
+    h[0] = 0;
+    U256::from_be_bytes(env, &Bytes::from_array(env, &h))
+}
+
+/// Accumulateur initial du trader : acc_0 = Poseidon(trader_id).
+pub fn initial_acc(env: &Env, trader: &Address) -> U256 {
+    poseidon_hash::<2, Bn254Fr>(env, &vec![env, trader_id(env, trader)])
+}
+
 #[contract]
 pub struct Registry;
 
@@ -215,11 +238,15 @@ impl Registry {
         if env.storage().persistent().has(&key) {
             return Err(Error::AlreadyRegistered);
         }
+        let tid = trader_id(&env, &trader);
+        let acc0 = poseidon_hash::<2, Bn254Fr>(&env, &vec![&env, tid.clone()]);
         let t = Trader {
             start: env.ledger().timestamp(),
             count: 0,
             last_epoch: 0,
-            acc: U256::from_u32(&env, 0),
+            trader_id: tid,
+            acc0: acc0.clone(),
+            acc: acc0,
             claims: 0,
         };
         env.storage().persistent().set(&key, &t);
@@ -322,7 +349,7 @@ impl Registry {
             return Err(Error::WindowNotCommitted);
         }
         let acc_start = if from == 0 {
-            U256::from_u32(&env, 0)
+            t.acc0.clone()
         } else {
             Self::stored_acc(&env, &trader, from - 1)
         };
@@ -368,6 +395,11 @@ impl Registry {
 
     pub fn get_claim(env: Env, trader: Address, index: u32) -> Option<Claim> {
         env.storage().persistent().get(&DataKey::Claim(trader, index))
+    }
+
+    /// trader_id et accumulateur initial d'une adresse (inscrite ou non), pour les outils hors chaine.
+    pub fn trader_seed(env: Env, trader: Address) -> (U256, U256) {
+        (trader_id(&env, &trader), initial_acc(&env, &trader))
     }
 
     pub fn verifier(env: Env) -> Address {

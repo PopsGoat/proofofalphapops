@@ -21,6 +21,14 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET } = {}) 
     return S.scValToNative(sim.result.retval);
   }
 
+  // trader_id = sha256(XDR de l'adresse), octet de poids fort a 0 : meme calcul que le contrat.
+  async function traderId(trader) {
+    const xdr = S.Address.fromString(trader).toScVal().toXDR();
+    const h = new Uint8Array(S.hash(xdr)); // SHA-256 du SDK : marche aussi hors contexte https
+    h[0] = 0;
+    return BigInt("0x" + Array.from(h, (b) => b.toString(16).padStart(2, "0")).join(""));
+  }
+
   async function profile(registry, trader) {
     const addr = S.nativeToScVal(S.Address.fromString(trader), { type: "address" });
     const u32 = (n) => S.nativeToScVal(n, { type: "u32" });
@@ -31,7 +39,9 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET } = {}) 
       Array.from({ length: t.count }, (_, i) => call(registry, "get_commit", [addr, u32(i)], trader)));
     const claims = await Promise.all(
       Array.from({ length: t.claims }, (_, i) => call(registry, "get_claim", [addr, u32(i)], trader)));
-    return { trader: t, epochSecs, commits, claims };
+    // La chaine du trader doit partir de son propre identifiant (protection contre le rejeu)
+    const seedOk = BigInt(t.trader_id) === (await traderId(trader));
+    return { trader: t, epochSecs, commits, claims, seedOk };
   }
 
   // Hash de la transaction d'une declaration, retrouve par son evenement au ledger enregistre
@@ -50,7 +60,7 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET } = {}) 
     }
   }
 
-  return { call, profile, claimTx };
+  return { call, profile, claimTx, traderId };
 }
 
 const api = { RPC_URL, makeReader };

@@ -55,13 +55,13 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 <!-- deployments:start -->
 ## Testnet deployments
 
-**One-command demo** (`npm run demo`, 2026-12-20):
+**One-command demo** (`npm run demo`, 2026-12-21):
 
-- Registry: [`CC5RQWGMOFTKEZM2ZYYVZYUEVFVDXG3C3V46LPECA7CYU4IA6BWIYBIJ`](https://stellar.expert/explorer/testnet/contract/CC5RQWGMOFTKEZM2ZYYVZYUEVFVDXG3C3V46LPECA7CYU4IA6BWIYBIJ)
-- Verifier (performance circuit): [`CBDV2COI3T6W4D2W3R2PZGWLP4TE6MNCAOK545XYGYDGEBHHPGV4HO2S`](https://stellar.expert/explorer/testnet/contract/CBDV2COI3T6W4D2W3R2PZGWLP4TE6MNCAOK545XYGYDGEBHHPGV4HO2S)
-- Demo oracle: [`CD2TLTGYTFPPRHXCQQ72A5UBTD6DKYQRSWTVFQA5WBTAIDV57G5Y2AL4`](https://stellar.expert/explorer/testnet/contract/CD2TLTGYTFPPRHXCQQ72A5UBTD6DKYQRSWTVFQA5WBTAIDV57G5Y2AL4)
+- Registry: [`CCPCA7HEMPHB6UG5OVLFF7Y623TNXBVKX7JA72SC32UHEN622JUOJC4P`](https://stellar.expert/explorer/testnet/contract/CCPCA7HEMPHB6UG5OVLFF7Y623TNXBVKX7JA72SC32UHEN622JUOJC4P)
+- Verifier (performance circuit): [`CDU7IBM3PQ2T3BOVKLACQM27DYXCQMSYVBW5ECSYWOQ4FIVLOMPUXODZ`](https://stellar.expert/explorer/testnet/contract/CDU7IBM3PQ2T3BOVKLACQM27DYXCQMSYVBW5ECSYWOQ4FIVLOMPUXODZ)
+- Demo oracle: [`CBVW7ERPCGGEI5HZZBGJ525R3MRGSNNXRT3PFNX34CEBQVMJWYZW6HQ7`](https://stellar.expert/explorer/testnet/contract/CBVW7ERPCGGEI5HZZBGJ525R3MRGSNNXRT3PFNX34CEBQVMJWYZW6HQ7)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 12.38 %, max drawdown <= 1.38 %, commitments 0 to 15): [`8618c7a8…20c374d2`](https://stellar.expert/explorer/testnet/tx/8618c7a8536f7fbd59940280cddfe55d1f1a9c9cd1511022ccb68b5020c374d2)
+- 16 commitments, then **verified claim** (return >= 12.38 %, max drawdown <= 1.38 %, Sharpe per period >= 0.79, commitments 0 to 15): [`b1db63e7…d2f7755a`](https://stellar.expert/explorer/testnet/tx/b1db63e77f34435ab2e2625f58de9528276411c701ae79d24fba9befd2f7755a)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 
 **Live session with the Reflector oracle** (`scripts/live_reflector.sh`, 2026-12-20): 16 periods of 5 minutes on real XLM/USD prices from Reflector's CEX & DEX feed ([`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), momentum strategy.

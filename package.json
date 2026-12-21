@@ -20,9 +20,7 @@
   "dependencies": {
     "circomlib": "2.0.5",
     "circomlibjs": "0.1.7",
-    "snarkjs": "0.8.1"
-  },
-  "devDependencies": {
+    "snarkjs": "0.8.1",
     "@stellar/stellar-sdk": "^17.4.0"
   }
 }

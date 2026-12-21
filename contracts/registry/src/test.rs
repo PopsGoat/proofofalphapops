@@ -8,6 +8,10 @@ use soroban_sdk::{symbol_short, Bytes};
 use std::string::String;
 
 const VECTORS: &str = include_str!("../../../fixtures/registry_vectors.json");
+const TRADER_VECTORS: &str = include_str!("../../../fixtures/trader_id_vectors.json");
+// Adresses fixes partagees avec scripts/lib/demo_history.js : A le trader, B le copieur.
+const TRADER_A: &str = "GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H";
+const TRADER_B: &str = "GBYIUATSFCBIW3V5CGCEIJ2NWXHNPWCWJHLTR2E23MRHMVRWUENVESXO";
 const PERF_VK: &str = include_str!("../../../fixtures/perf/vk.json");
 const PERF_PROOF: &str = include_str!("../../../fixtures/perf/proof.json");
 const PERF_CLAIM: &str = include_str!("../../../fixtures/perf/claim.json");
@@ -81,7 +85,7 @@ fn setup<'a>() -> Setup<'a> {
     let asset = Asset::Other(symbol_short!("XLM"));
     let verifier_id = env.register(Groth16Verifier, (perf_vk(&env),));
     let reg_id = env.register(Registry, (oracle_id.clone(), asset, EPOCH, verifier_id));
-    let trader = Address::generate(&env);
+    let trader = Address::from_str(&env, TRADER_A);
     Setup {
         oracle: DemoOracleClient::new(&env, &oracle_id),
         reg: RegistryClient::new(&env, &reg_id),
@@ -103,7 +107,9 @@ fn advance(env: &Env, secs: u64) {
 fn accumulateur_identique_a_circomlib() {
     let s = setup();
     s.reg.register(&s.trader);
-    let steps: std::vec::Vec<serde_json::Value> = serde_json::from_str(VECTORS).unwrap();
+    let vectors: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+    assert_eq!(vectors["trader"].as_str().unwrap(), TRADER_A);
+    let steps = vectors["steps"].as_array().unwrap();
     let txt = |v: &serde_json::Value| String::from(v.as_str().unwrap());
     for (i, st) in steps.iter().enumerate() {
         let price: i128 = txt(&st["price"]).parse().unwrap();
@@ -278,4 +284,50 @@ fn fenetre_decalee_refusee() {
     let (capital, rmin, ddmax, sh) = claim_params();
     let r = s.reg.try_verify_claim(&s.trader, &1, &capital, &rmin, &ddmax, &sh, &perf_proof(&s.env));
     assert_eq!(r, Err(Ok(Error::InvalidProof)));
+}
+
+#[test]
+fn trader_id_identique_aux_scripts() {
+    // Meme derivation octet par octet que scripts/lib/chain.js (fixtures/trader_id_vectors.json)
+    let s = setup();
+    let vectors: std::vec::Vec<serde_json::Value> = serde_json::from_str(TRADER_VECTORS).unwrap();
+    for v in vectors.iter() {
+        let addr = Address::from_str(&s.env, v["address"].as_str().unwrap());
+        let (tid, acc0) = s.reg.trader_seed(&addr);
+        assert_eq!(tid, dec_to_u256(&s.env, v["trader_id"].as_str().unwrap()), "trader_id {}", v["address"]);
+        assert_eq!(acc0, dec_to_u256(&s.env, v["acc0"].as_str().unwrap()), "acc0 {}", v["address"]);
+    }
+    // A l'inscription, la chaine part de acc0
+    let t = s.reg.register(&s.trader);
+    let (_, acc0) = s.reg.trader_seed(&s.trader);
+    assert_eq!(t.acc, acc0);
+    assert_eq!(t.acc0, acc0);
+}
+
+#[test]
+fn copieur_aux_memes_engagements_refuse() {
+    // B recopie en temps reel exactement les engagements de A, aux memes prix.
+    // Avec un depart a 0 commun, sa chaine serait identique et il pourrait rejouer la preuve de A.
+    let s = setup();
+    let copieur = Address::from_str(&s.env, TRADER_B);
+    s.reg.register(&s.trader);
+    s.reg.register(&copieur);
+    let hist: std::vec::Vec<serde_json::Value> = serde_json::from_str(PERF_HISTORY).unwrap();
+    for st in hist.iter() {
+        let price: i128 = jstr(&st["price"]).parse().unwrap();
+        s.oracle.set_price(&xlm(), &price);
+        let c = dec_to_u256(&s.env, &jstr(&st["commitment"]));
+        s.reg.commit(&s.trader, &c);
+        s.reg.commit(&copieur, &c);
+        advance(&s.env, EPOCH);
+    }
+    let a = s.reg.trader(&s.trader).unwrap();
+    let b = s.reg.trader(&copieur).unwrap();
+    assert_ne!(a.acc, b.acc, "les chaines de A et B doivent differer");
+    let (capital, rmin, ddmax, sh) = claim_params();
+    let p = perf_proof(&s.env);
+    assert_eq!(s.reg.verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &sh, &p), 0);
+    let r = s.reg.try_verify_claim(&copieur, &0, &capital, &rmin, &ddmax, &sh, &p);
+    assert_eq!(r, Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.trader(&copieur).unwrap().claims, 0);
 }

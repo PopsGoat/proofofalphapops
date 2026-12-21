@@ -12,6 +12,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const snarkjs = require("snarkjs");
 const { stats, circuitInput, N } = require("./lib/perf");
+const { hasher } = require("./lib/chain");
 
 const arg = (name, def) => {
   const i = process.argv.indexOf("--" + name);
@@ -31,11 +32,15 @@ const root = path.join(__dirname, "..");
 const WASM = path.join(root, "artifacts/performance.wasm");
 const ZKEY = path.join(root, "artifacts/performance_final.zkey");
 
-function readCommit(index) {
+function invoke(...args) {
   const res = execFileSync("stellar", ["contract", "invoke", "--id", registry, "--source-account", source,
-    "--network", network, "--send=no", "--", "get_commit", "--trader", trader, "--index", String(index)],
+    "--network", network, "--send=no", "--", ...args],
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").pop();
-  const c = JSON.parse(res);
+  return JSON.parse(res);
+}
+
+function readCommit(index) {
+  const c = invoke("get_commit", "--trader", trader, "--index", String(index));
   if (!c) throw new Error(`engagement ${index} absent du registre`);
   return c;
 }
@@ -55,8 +60,21 @@ const g2 = (p) => be32(p[0][1]) + be32(p[0][0]) + be32(p[1][1]) + be32(p[1][0]);
     if (String(c.commitment) !== String(secret[i].commitment)) throw new Error(`engagement ${from + i} : le fichier secret ne correspond pas au registre`);
   });
   const prices = onchain.map((c) => BigInt(c.price));
-  const accStart = from === 0 ? 0n : BigInt(readCommit(from - 1).acc);
+  const h = await hasher();
+  let accStart;
+  if (from === 0) {
+    // acc_0 = Poseidon(trader_id) : calcule ici et compare a celui du contrat
+    accStart = h.initialAcc(trader);
+    const [, acc0Chain] = invoke("trader_seed", "--trader", trader);
+    if (String(acc0Chain) !== accStart.toString()) throw new Error("acc_0 calcule hors chaine different de celui du registre");
+  } else {
+    accStart = BigInt(readCommit(from - 1).acc);
+  }
   const accEnd = BigInt(onchain[N - 1].acc);
+  // Controle : la chaine recalculee avec les secrets du trader redonne l'accumulateur stocke
+  let a = accStart;
+  secret.forEach((x, i) => (a = h.nextAcc(a, BigInt(x.commitment), prices[i])));
+  if (a !== accEnd) throw new Error("la chaine recalculee ne correspond pas a l'accumulateur du registre");
 
   const s = stats(secret, prices, capital);
   if (!s.levOk) throw new Error("exposition superieure au capital : choisis un capital plus grand");

@@ -14,12 +14,12 @@ if (demo) {
 }
 const live = fs.existsSync("deployments/live-reflector.json") && require("../deployments/live-reflector.json");
 if (live) {
-  md += `**Live session with the Reflector oracle** (\`scripts/live_reflector.sh\`, ${live.date.slice(0, 10)}): 16 periods of 5 minutes on real XLM/USD prices from Reflector's CEX & DEX feed (${c(live.oracle_id)}), momentum strategy.\n\n`;
+  md += `**Live session with the Reflector oracle** (\`scripts/live_reflector.sh\`, ${live.date.slice(0, 10)}): 16 periods of ${live.epoch_secs / 60} minutes on real XLM/USD prices from Reflector's CEX & DEX feed (${c(live.oracle_id)}), momentum strategy.\n\n`;
   md += `- Registry: ${c(live.registry)}\n- Trader: \`${live.trader}\`\n`;
-  if (live.result === "claim_verified")
+  if (live.result === "claim_verified") {
     md += `- **Verified claim** (return >= ${pct(live.claim.rmin_bps)}, max drawdown <= ${pct(live.claim.ddmax_bps)}${Number(live.claim.sharpe_x100) > 0 ? `, Sharpe per period >= ${(live.claim.sharpe_x100 / 100).toFixed(2)}` : ""}): ${tx(live.claim_tx)}\n`;
     if (Number(live.claim.rmin_bps) < 0) md += `- The strategy lost money on this window, and the claim says so: a losing record can be proven honestly, but never certified as profitable.\n`;
-  else {
+  } else {
     const rp = live.real_performance;
     md += `- 16 commitments on real prices, registration ${tx(live.register_tx)}, last commitment ${tx(live.commit_txs[live.commit_txs.length - 1])}\n`;
     md += `- The strategy lost money on this window${rp ? ` (return ${pct(rp.return_bps)}, max drawdown ${pct(rp.max_drawdown_bps)})` : ""}, so the circuit refused to prove even "return >= 0 %". That is the point: a losing trader cannot get a profitable claim certified.\n`;

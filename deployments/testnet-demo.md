@@ -1,13 +1,13 @@
 # Demo testnet (jour 6)
 
-Generee par `npm run demo` le 21/12/2026 a 02:15 UTC.
+Generee par `npm run demo` le 21/12/2026 a 02:22 UTC.
 
-- Registre : `CBZ5MRKLUXVVNYVVU6XSBAEMJNIKJHSNT66PFS3SURUGUQZUG7CTFDPQ` (periode de 10 s)
-- Verificateur (circuit de performance) : `CDHZ6I27N65KXFXMZ5P3O2XDEYIK4UHSS4AV2VKBH67HM2CPPIMUG4RS`
-- Oracle de demo (SEP-40) : `CCM6LKYRBJOVTCQT62UM5PS5PLGFERY6N5XVOM6HXM4ZJMZOZ4HEP6OF`
+- Registre : `CCPCA7HEMPHB6UG5OVLFF7Y623TNXBVKX7JA72SC32UHEN622JUOJC4P` (periode de 10 s)
+- Verificateur (circuit de performance) : `CDU7IBM3PQ2T3BOVKLACQM27DYXCQMSYVBW5ECSYWOQ4FIVLOMPUXODZ`
+- Oracle de demo (SEP-40) : `CBVW7ERPCGGEI5HZZBGJ525R3MRGSNNXRT3PFNX34CEBQVMJWYZW6HQ7`
 - Trader : `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- Inscription : `5d383bdbcd9429378f2f6cbbbb1f51b666f84d86770771eba0d3f5fbc1e486b9`
+- Inscription : `ab9806cab1921ded5b27b0c854ed54cbb00cab12ebf91578a4e970e89180ced1`
 - 16 engagements : voir `deployments/demo.json` (champ commit_txs)
-- **Declaration verifiee** (rendement >= 12.38 %, drawdown <= 1.38 %, Sharpe par periode >= 0.79, engagements 0 a 15) : `e486523b30a228cb0ab77140a66399cdee15b2d6d817df5ce7af8c0f857a003a`
+- **Declaration verifiee** (rendement >= 12.38 %, drawdown <= 1.38 %, Sharpe par periode >= 0.79, engagements 0 a 15) : `b1db63e77f34435ab2e2625f58de9528276411c701ae79d24fba9befd2f7755a`
 - Meme preuve, rendement exagere de 0,01 % (simulation) : `Error(Contract, #9)` (#9 = InvalidProof)
-- Explorateur : https://stellar.expert/explorer/testnet/contract/CBZ5MRKLUXVVNYVVU6XSBAEMJNIKJHSNT66PFS3SURUGUQZUG7CTFDPQ
+- Explorateur : https://stellar.expert/explorer/testnet/contract/CCPCA7HEMPHB6UG5OVLFF7Y623TNXBVKX7JA72SC32UHEN622JUOJC4P

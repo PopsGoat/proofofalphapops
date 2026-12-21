@@ -74,7 +74,7 @@ for i in "${!POSITIONS[@]}"; do
 done
 
 echo "== 7. Comparaison avec le calcul hors chaine"
-EXPECTED=$(node scripts/trader.js acc "${PRICES[@]}" --file "$SECRET")
+EXPECTED=$(node scripts/trader.js acc --trader "$ADDR" "${PRICES[@]}" --file "$SECRET")
 STATE=$(inv "$REGISTRY" --send=no -- trader --trader "$ADDR" 2>/dev/null | tail -n 1)
 ONCHAIN=$(node -e 'console.log(JSON.parse(process.argv[1]).acc)' "$STATE")
 echo "Attendu   : $EXPECTED"

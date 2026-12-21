@@ -40,6 +40,9 @@ async function load(registry, trader) {
     $("p-start").textContent = fmtTime(p.trader.start);
     $("p-count").textContent = p.trader.count;
     $("p-epoch").textContent = p.epochSecs + " s";
+    $("p-seed").innerHTML = p.seedOk
+      ? `<span class="badge" title="The hash chain starts from Poseidon(sha256(address)), so another account cannot replay this trader's proofs">verified</span>`
+      : `<span style="color:#f85149">mismatch</span>`;
 
     const claimsHtml = await Promise.all(p.claims.map(async (c, i) => {
       const tx = await reader.claimTx(registry, c);

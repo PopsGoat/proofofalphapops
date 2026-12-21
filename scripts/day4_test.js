@@ -30,15 +30,26 @@ async function accepts(input) {
 
 (async () => {
   const h = await hasher();
-  const { PRICES: prices, CAPITAL: capital, STEPS: steps } = require("./lib/demo_history");
-  let acc = 0n;
-  for (let t = 0; t < 16; t++) acc = h.nextAcc(acc, h.commitment(steps[t].position, steps[t].salt), prices[t]);
+  const { PRICES: prices, CAPITAL: capital, STEPS: steps, TRADER_A, TRADER_B } = require("./lib/demo_history");
+  // La chaine de chaque trader part de acc_0 = Poseidon(trader_id(adresse)).
+  const chain = (address, stps) => {
+    const start = h.initialAcc(address);
+    let a = start;
+    const hist = stps.map((x, t) => {
+      const c = h.commitment(x.position, x.salt);
+      a = h.nextAcc(a, c, prices[t]);
+      return { commitment: c.toString(), price: prices[t].toString(), acc: a.toString() };
+    });
+    return { start, end: a, hist };
+  };
+  const A = chain(TRADER_A, steps);
+  const acc = A.end;
 
   const s = stats(steps, prices, capital);
   console.log(`Historique : rendement ${Number(s.retBps) / 100} %, drawdown max ${Number(s.maxDdBps) / 100} %, Sharpe par periode ${Number(s.sharpeX100) / 100}, levier respecte : ${s.levOk}`);
 
   const claim = { rminBps: s.retBps, ddmaxBps: s.maxDdBps, sharpeX100: s.sharpeX100 };
-  const base = { steps, prices, accStart: 0n, accEnd: acc, capital, ...claim };
+  const base = { steps, prices, accStart: A.start, accEnd: acc, capital, ...claim };
   let fails = 0;
   const check = async (label, input, expected) => {
     const ok = await accepts(input);
@@ -72,11 +83,10 @@ async function accepts(input) {
 
   // Historique perdant : memes periodes, positions inversees
   const losing = steps.map((x) => ({ ...x, position: -x.position }));
-  let accL = 0n;
-  for (let t = 0; t < 16; t++) accL = h.nextAcc(accL, h.commitment(losing[t].position, losing[t].salt), prices[t]);
+  const accL = chain(TRADER_A, losing).end;
   const sl = stats(losing, prices, capital);
   console.log(`Historique perdant : rendement ${Number(sl.retBps) / 100} %, drawdown max ${Number(sl.maxDdBps) / 100} %`);
-  const lbase = { steps: losing, prices, accStart: 0n, accEnd: accL, capital, rminBps: sl.retBps, ddmaxBps: sl.maxDdBps, sharpeX100: 0n };
+  const lbase = { steps: losing, prices, accStart: A.start, accEnd: accL, capital, rminBps: sl.retBps, ddmaxBps: sl.maxDdBps, sharpeX100: 0n };
   // 10. Perte prouvee honnetement
   await check(`perte declaree honnetement (rendement >= ${Number(sl.retBps) / 100} %)`, circuitInput(lbase), true);
   // 11. Perte maquillee en gain nul
@@ -92,12 +102,23 @@ async function accepts(input) {
   const valid = await snarkjs.groth16.verify(vkey, publicSignals, proof);
   console.log(`${valid ? "OK    " : "ERREUR"} preuve verifiee hors chaine (${publicSignals.length} entrees publiques)`);
   if (!valid) fails++;
+
+  // 14. Copieur : B recopie exactement les memes engagements aux memes prix.
+  // Sa chaine part de acc_0(B), donc la preuve de A ne vaut pas pour B.
+  const B = chain(TRADER_B, steps);
+  const pubB = [B.start, B.end, capital, 10000n + claim.rminBps, claim.ddmaxBps, claim.sharpeX100].map(String);
+  const replay = await snarkjs.groth16.verify(vkey, pubB, proof);
+  console.log(`${replay ? "ERREUR" : "OK    "} preuve de A rejouee par un copieur B aux memes engagements : ${replay ? "acceptee" : "refusee"}`);
+  if (replay) fails++;
+  // Avec l'ancien depart a 0 commun a tous, la chaine de B aurait ete identique a celle de A :
+  if (B.end === A.end) { console.log("ERREUR chaines identiques pour A et B"); fails++; }
   fs.writeFileSync(path.join(outDir, "perf_proof.json"), JSON.stringify(proof));
   fs.writeFileSync(path.join(outDir, "perf_public.json"), JSON.stringify(publicSignals));
   fs.writeFileSync(path.join(outDir, "perf_claim.json"), JSON.stringify({
     rmin_bps: claim.rminBps.toString(), ddmax_bps: claim.ddmaxBps.toString(), sharpe_x100: claim.sharpeX100.toString(),
-    capital: capital.toString(), acc_end: acc.toString(),
+    capital: capital.toString(), trader: TRADER_A, acc_start: A.start.toString(), acc_end: acc.toString(),
   }, null, 2));
+  fs.writeFileSync(path.join(outDir, "perf_history.json"), JSON.stringify(A.hist, null, 2) + "\n");
   if (typeof globalThis.curve_bn128 !== "undefined") await globalThis.curve_bn128.terminate();
   console.log(fails === 0 ? "Tous les tests du circuit passent." : `${fails} test(s) en echec.`);
   process.exit(fails === 0 ? 0 : 1);
