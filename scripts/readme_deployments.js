@@ -28,6 +28,13 @@ if (live) {
   }
   md += "\n";
 }
+const bots = fs.existsSync("deployments/bots.json") && require("../deployments/bots.json");
+if (bots) {
+  md += `**Frozen deployment for the four live bots** (\`npm run bots\`, ${bots.deployed_at.slice(0, 10)}, never redeployed): Reflector testnet oracle (${c(bots.oracle_id)}), XLM, BTC and ETH, ${bots.epoch_secs / 60}-minute periods.\n\n`;
+  md += `- Registry: ${c(bots.registry)}\n- Verifier: ${c(bots.verifier)}\n`;
+  for (const t of bots.traders || []) md += `- Bot \`${t.name}\`: \`${t.address}\`${t.seed ? ` (seed ${t.seed})` : ""}\n`;
+  md += `- Live state: \`npm run bots:status\`, or the leaderboard page (\`web/leaderboard.html\`).\n\n`;
+}
 md += "Every transaction hash (registration, each commitment, each claim) is in `deployments/`.\n";
 const r = fs.readFileSync("README.md", "utf8");
 const out = r.replace(/<!-- deployments:start -->[\s\S]*<!-- deployments:end -->/, `<!-- deployments:start -->\n${md}<!-- deployments:end -->`);

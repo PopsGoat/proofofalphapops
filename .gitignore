@@ -12,3 +12,6 @@ test_snapshots/
 !artifacts/*.zkey
 bots/pids/
 logs/*.out
+logs/
+bots/status/
+bots/status.json

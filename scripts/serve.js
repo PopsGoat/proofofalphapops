@@ -9,6 +9,7 @@ const port = Number(process.env.PORT || 8080);
 const routes = {
   "/web/vendor/stellar-sdk.min.js": "node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js",
   "/deployments/demo.json": "deployments/demo.json",
+  "/deployments/bots.json": "deployments/bots.json",
 };
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
 
