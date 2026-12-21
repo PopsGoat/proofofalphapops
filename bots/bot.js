@@ -92,8 +92,15 @@ async function main() {
 
   let t = await reg.view("trader", "--trader", addr);
   if (!t) {
-    const r = await reg.send("register", "--trader", addr);
-    if (!r.ok && r.contractError !== "1") throw new Error("inscription : " + (r.stderr || r.stdout).trim().split("\n").pop());
+    // Un compte tout juste finance par friendbot peut ne pas etre encore visible du RPC : on reessaie.
+    let r;
+    for (let n = 1; n <= 6; n++) {
+      r = await reg.send("register", "--trader", addr);
+      if (r.ok || r.contractError === "1") break;
+      log(`inscription refusee (essai ${n}) : ${(r.stderr || r.stdout).trim().split("\n").filter(Boolean).slice(-3).join(" | ").slice(0, 300)}`);
+      await new Promise((res) => setTimeout(res, 15000 * n));
+    }
+    if (!r.ok && r.contractError !== "1") throw new Error("inscription impossible apres 6 essais");
     log(`inscrit (transaction ${r.txHash || "deja inscrit"})`);
     t = await reg.view("trader", "--trader", addr);
   }
@@ -157,7 +164,7 @@ async function main() {
         secrets.pop(); saveSecrets(secrets);
         if (r.contractError === "3") { lastEpoch = epoch; log(`periode ${epoch} deja engagee, attente`); continue; }
         if (r.contractError === "6") { log(`prix Reflector trop ancien en periode ${epoch}, nouvel essai dans 60 s`); await sleep(60000); continue; }
-        throw new Error("commit : " + (r.stderr || r.stdout).trim().split("\n").pop());
+        throw new Error("commit : " + (r.stderr || r.stdout).trim().split("\n").filter(Boolean).slice(-3).join(" | ").slice(0, 300));
       }
       const rec = await reg.view("get_commit", "--trader", addr, "--index", String(index));
       rec.prices.forEach((p, k) => hist[k].push(BigInt(p)));
@@ -204,4 +211,10 @@ async function tryClaim(reg, addr, secrets, from) {
   }
 }
 
-main().catch((e) => { log(`arret : ${e.message}`); process.exit(1); });
+// Une erreur inattendue ne tue pas le bot : il note l'erreur et reprend depuis le registre une minute plus tard.
+(async function forever() {
+  for (;;) {
+    try { await main(); return; } catch (e) { log(`erreur : ${e.message} ; reprise dans 60 s`); }
+    await new Promise((res) => setTimeout(res, 60000));
+  }
+})();
