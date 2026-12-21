@@ -14,10 +14,10 @@ function isqrt(n) {
   return x;
 }
 
-// Condition du circuit pour un Sharpe k (x100) : S >= 0 et S^2 (10000 + k^2) >= k^2 M Q
+// Condition du circuit pour un Sharpe k (x100) : S >= 1 et S^2 (10000 + k^2) >= k^2 M Q
 function sharpeOk(S, Q, M, k) {
   if (k === 0n) return true;
-  if (S < 0n) return false;
+  if (S < 1n) return false;
   return S * S * (10000n + k * k) >= k * k * M * Q;
 }
 

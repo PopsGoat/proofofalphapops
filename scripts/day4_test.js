@@ -19,14 +19,29 @@ const ZKEY = path.join(build, "performance_final.zkey");
 const vkey = JSON.parse(fs.readFileSync(path.join(build, "performance_vk.json")));
 fs.mkdirSync(outDir, { recursive: true });
 
+// Renvoie true si le temoin se calcule (declaration acceptee), sinon le message d'erreur.
+let lastError = "";
 async function accepts(input) {
   try {
     await snarkjs.wtns.calculate(input, WASM, { type: "mem" });
     return true;
   } catch (e) {
+    lastError = String(e && e.message ? e.message : e);
     return false;
   }
 }
+
+// Numero de ligne d'une contrainte du circuit, pour verifier qu'un refus vient bien d'elle.
+const CIRCUIT = fs.readFileSync(path.join(__dirname, "..", "circuits", "performance.circom"), "utf8").split("\n");
+const lineOf = (needle) => {
+  const i = CIRCUIT.findIndex((l) => l.includes(needle));
+  if (i < 0) throw new Error(`contrainte introuvable : ${needle}`);
+  return i + 1;
+};
+const L_GROSS = lineOf("grossOk[t].in <==");
+const L_ACC = lineOf("acc_end === ha[N - 1].out;");
+const L_SPOS = lineOf("sPos.in <==");
+const L_SHARPE = lineOf("sharpeOk.out === 1;");
 
 (async () => {
   const h = await hasher();
@@ -51,9 +66,14 @@ async function accepts(input) {
   const claim = { rminBps: s.retBps, ddmaxBps: s.maxDdBps, sharpeX100: s.sharpeX100 };
   const base = { steps, prices, accStart: A.start, accEnd: acc, capital, ...claim };
   let fails = 0;
-  const check = async (label, input, expected) => {
+  // expectedLine : si le refus est attendu, ligne de la contrainte qui doit le provoquer
+  const check = async (label, input, expected, expectedLine) => {
     const ok = await accepts(input);
-    const good = ok === expected;
+    let good = ok === expected;
+    if (good && !ok && expectedLine && !lastError.includes(`line: ${expectedLine}`)) {
+      good = false;
+      label += ` (refuse, mais pas par la contrainte de la ligne ${expectedLine} : ${lastError.split("\n")[0]})`;
+    }
     if (!good) fails++;
     console.log(`${good ? "OK    " : "ERREUR"} ${label} : ${ok ? "accepte" : "refuse"}`);
   };
@@ -100,9 +120,60 @@ async function accepts(input) {
   // 13. Declaration de drawdown seul (aucune contrainte de rendement ni de Sharpe)
   await check("drawdown seul", circuitInput({ ...lbase, rminBps: -10000n }), true);
 
+  // 15-17. Portefeuille inactif (toutes positions a 0) : S = Q = 0. Avant la correction,
+  // 0 >= 0 laissait prouver n'importe quel Sharpe ; il faut maintenant S >= 1.
+  const idle = steps.map((x) => ({ ...x, positions: [0, 0, 0] }));
+  const I = chain(TRADER_A, idle);
+  const si = stats(idle, prices, capital);
+  const ibase = { steps: idle, prices, accStart: I.start, accEnd: I.end, capital, rminBps: si.retBps, ddmaxBps: si.maxDdBps, sharpeX100: 0n };
+  console.log(`Portefeuille inactif : rendement ${Number(si.retBps) / 100} %, drawdown ${Number(si.maxDdBps) / 100} %, Sharpe prouvable ${Number(si.sharpeX100) / 100}`);
+  await check("portefeuille inactif, Sharpe >= 0,01", circuitInput({ ...ibase, sharpeX100: 1n }), false, L_SPOS);
+  await check("portefeuille inactif, Sharpe >= 40,95", circuitInput({ ...ibase, sharpeX100: 4095n }), false, L_SPOS);
+  await check("portefeuille inactif, sans Sharpe (rendement >= 0 %, drawdown <= 0 %)", circuitInput(ibase), true);
+
+  // 18-20. Un seul actif actif (BTC), les deux autres a 0 : meme resultat qu'un portefeuille a un actif
+  const btcOnly = steps.map((x) => ({ ...x, positions: [0, x.positions[1], 0] }));
+  const O = chain(TRADER_A, btcOnly);
+  const so = stats(btcOnly, prices, capital);
+  // Calcul independant sur le seul BTC
+  let eqB = capital, Sb = 0n;
+  for (let t = 1; t < 16; t++) { const pnl = BigInt(btcOnly[t - 1].positions[1]) * (prices[t][1] - prices[t - 1][1]); eqB += pnl; Sb += pnl; }
+  const sameAsSingle = so.finalEquity === eqB;
+  console.log(`${sameAsSingle ? "OK    " : "ERREUR"} BTC seul : equite finale du portefeuille = equite du calcul a un actif (${eqB}), Sharpe prouvable ${Number(so.sharpeX100) / 100}`);
+  if (!sameAsSingle) fails++;
+  const obase = { steps: btcOnly, prices, accStart: O.start, accEnd: O.end, capital, rminBps: so.retBps, ddmaxBps: so.maxDdBps, sharpeX100: so.sharpeX100 };
+  await check(`BTC seul, declaration exacte (rendement >= ${Number(so.retBps) / 100} %, Sharpe >= ${Number(so.sharpeX100) / 100})`, circuitInput(obase), true);
+  await check("BTC seul, Sharpe exagere de 0,01", circuitInput({ ...obase, sharpeX100: so.sharpeX100 + 1n }), false, L_SHARPE);
+  await check("BTC seul, rendement exagere de 0,01 %", circuitInput({ ...obase, rminBps: so.retBps + 1n }), false);
+
+  // 21-26. Exposition brute : depasser le capital sur un seul actif doit echouer, pour chacun des 3 ;
+  // juste sous le capital, c'est accepte.
+  const names = ["XLM", "BTC", "ETH"];
+  for (let k = 0; k < 3; k++) {
+    const maxPrice = prices.reduce((m, row) => (row[k] > m ? row[k] : m), 0n);
+    const okSize = Number(capital / maxPrice);           // |pos x prix| <= capital a chaque periode
+    for (const [size, expected] of [[okSize + 1, false], [okSize, true]]) {
+      if (size > 32767) continue;
+      const st = steps.map((x) => ({ ...x, positions: [0, 1, 2].map((j) => (j === k ? size : 0)) }));
+      const C = chain(TRADER_A, st);
+      const ss = stats(st, prices, capital);
+      const inp = circuitInput({ steps: st, prices, accStart: C.start, accEnd: C.end, capital,
+        rminBps: ss.retBps < -10000n ? -10000n : ss.retBps, ddmaxBps: ss.maxDdBps > 10000n ? 10000n : ss.maxDdBps, sharpeX100: 0n });
+      await check(`${names[k]} seul, ${size} lots ${expected ? "(exposition <= capital)" : "(exposition > capital)"}`, inp, expected, L_GROSS);
+    }
+  }
+
+  // 27-29. Chacun des 3 prix est lie a l'accumulateur : en modifier un seul casse la chaine
+  for (let k = 0; k < 3; k++) {
+    const fp = prices.map((row, t) => (t === 5 ? row.map((v, j) => (j === k ? v + 1n : v)) : row));
+    await check(`prix ${names[k]} de la periode 5 modifie d'une unite`, circuitInput({ ...base, prices: fp }), false, L_ACC);
+  }
+
   // Preuve complete pour la declaration vraie, verifiee hors chaine
   console.log("Generation de la preuve Groth16...");
+  const t0 = Date.now();
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(circuitInput(base), WASM, ZKEY);
+  console.log(`Temps de generation de la preuve (temoin + Groth16) : ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   const valid = await snarkjs.groth16.verify(vkey, publicSignals, proof);
   console.log(`${valid ? "OK    " : "ERREUR"} preuve verifiee hors chaine (${publicSignals.length} entrees publiques)`);
   if (!valid) fails++;
@@ -123,6 +194,16 @@ async function accepts(input) {
     capital: capital.toString(), trader: TRADER_A, acc_start: A.start.toString(), acc_end: acc.toString(),
   }, null, 2));
   fs.writeFileSync(path.join(outDir, "perf_history.json"), JSON.stringify(A.hist, null, 2) + "\n");
+
+  // Preuve valide d'un portefeuille inactif SANS Sharpe, pour le test Rust : le registre doit
+  // la refuser si on lui demande d'y lire un Sharpe > 0.
+  const ip = await snarkjs.groth16.fullProve(circuitInput(ibase), WASM, ZKEY);
+  fs.writeFileSync(path.join(outDir, "perf_inactive_proof.json"), JSON.stringify(ip.proof));
+  fs.writeFileSync(path.join(outDir, "perf_inactive_public.json"), JSON.stringify(ip.publicSignals));
+  fs.writeFileSync(path.join(outDir, "perf_inactive_claim.json"), JSON.stringify({
+    rmin_bps: si.retBps.toString(), ddmax_bps: si.maxDdBps.toString(), sharpe_x100: "0", capital: capital.toString(), trader: TRADER_A,
+  }, null, 2));
+  fs.writeFileSync(path.join(outDir, "perf_inactive_history.json"), JSON.stringify(I.hist, null, 2) + "\n");
   if (typeof globalThis.curve_bn128 !== "undefined") await globalThis.curve_bn128.terminate();
   console.log(fails === 0 ? "Tous les tests du circuit passent." : `${fails} test(s) en echec.`);
   process.exit(fails === 0 ? 0 : 1);

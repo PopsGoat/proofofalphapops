@@ -44,6 +44,15 @@ cp build/perf_public.json build/perf/public.json
 node scripts/to_soroban.js build/perf fixtures/perf
 cp build/perf_claim.json fixtures/perf/claim.json
 cp build/perf_history.json fixtures/perf/history.json
+# Portefeuille inactif sans Sharpe (pour le test Rust du registre)
+mkdir -p build/perf_inactive
+cp build/performance_vk.json build/perf_inactive/verification_key.json
+cp build/perf_inactive_proof.json build/perf_inactive/proof.json
+cp build/perf_inactive_public.json build/perf_inactive/public.json
+node scripts/to_soroban.js build/perf_inactive fixtures/perf_inactive
+rm -f fixtures/perf_inactive/vk.json   # meme cle que fixtures/perf/vk.json
+cp build/perf_inactive_claim.json fixtures/perf_inactive/claim.json
+cp build/perf_inactive_history.json fixtures/perf_inactive/history.json
 mkdir -p artifacts
 cp build/performance_js/performance.wasm build/performance_final.zkey build/performance_vk.json artifacts/
 echo "$R1CS_HASH" > artifacts/performance.r1cs.sha256

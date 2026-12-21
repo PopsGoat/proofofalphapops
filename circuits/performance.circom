@@ -21,8 +21,10 @@ pragma circom 2.1.6;
 //   PnL_t  = somme_k position_t[k] x (prix_{t+1}[k] - prix_t[k])
 //   equite_0 = capital, equite_{t+1} = equite_t + PnL_t
 // Sharpe sans division, avec M = N - 1 PnL, S = somme des PnL, Q = somme des PnL^2,
-// s = sharpe_x100 / 100 : moyenne >= s x ecart-type  <=>  S >= 0 et
-// S^2 x (10000 + k^2) >= k^2 x M x Q, avec k = sharpe_x100.
+// s = sharpe_x100 / 100 : moyenne >= s x ecart-type  <=>  S > 0 et
+// S^2 x (10000 + k^2) >= k^2 x M x Q, avec k = sharpe_x100 (S >= 1 exige des que k > 0).
+// Bornes du test final : S^2 < 2^138, 10000 + k^2 < 2^25, donc membre gauche < 2^163 ;
+// Q <= 15 x 2^130 < 2^134, k^2 < 2^24, M < 2^4, donc membre droit < 2^162 : 200 bits suffisent.
 // Pas de division : on compare des produits croises.
 
 include "circomlib/circuits/poseidon.circom";
@@ -156,11 +158,14 @@ template Performance(N, K, LEV) {
         sumP[t] <== sumP[t - 1] + pnl[t - 1];
         sumQ[t] <== sumQ[t - 1] + pnl2[t - 1];
     }
-    // S >= 0 exige seulement si une contrainte de Sharpe est demandee
+    // S >= 1 exige seulement si une contrainte de Sharpe est demandee. S >= 1 (et non S >= 0)
+    // ecarte le cas 0/0 : un portefeuille inactif (S = Q = 0) ne prouve aucun Sharpe.
+    // Bornes : |PnL_t| <= K x 2^15 x 2^48 < 2^65, donc |S| <= 15 x 2^65 < 2^69 :
+    // S - 1 + 2^70 est dans ]0, 2^71[ sans contrainte, et S - 1 dans [0, 2^69[ avec contrainte.
     component noSharpe = IsZero();
     noSharpe.in <== sharpe_x100;
     component sPos = Num2Bits(72);
-    sPos.in <== sumP[N - 1] + noSharpe.out * (1 << 70);
+    sPos.in <== sumP[N - 1] - 1 + noSharpe.out * (1 << 70);
     signal k2;
     k2 <== sharpe_x100 * sharpe_x100;
     signal s2;

@@ -58,11 +58,11 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 
 **One-command demo** (`npm run demo`, 2026-12-21):
 
-- Registry: [`CDAH4IMRMLWEPJGDBCYVFIYRZI6FTA5JDZCKDUIVHYPF77L3I2ZHLDV5`](https://stellar.expert/explorer/testnet/contract/CDAH4IMRMLWEPJGDBCYVFIYRZI6FTA5JDZCKDUIVHYPF77L3I2ZHLDV5)
-- Verifier (performance circuit): [`CAGK7GHJ52VR4FCYZL6A2AZDJWNQMYKCYVC3X5LCSTU57ZDAYO6D2X5J`](https://stellar.expert/explorer/testnet/contract/CAGK7GHJ52VR4FCYZL6A2AZDJWNQMYKCYVC3X5LCSTU57ZDAYO6D2X5J)
-- Demo oracle: [`CB52ESZ5LW5YULAUL5S5KFFVQEFTS3JMPQJOUZKLSCNUIIK57BP2RAOW`](https://stellar.expert/explorer/testnet/contract/CB52ESZ5LW5YULAUL5S5KFFVQEFTS3JMPQJOUZKLSCNUIIK57BP2RAOW)
+- Registry: [`CD73R7FI37DFCIORJKIPOAN43RC54KW2FXC6CFSRLQSEWY6EMAUCQVQ4`](https://stellar.expert/explorer/testnet/contract/CD73R7FI37DFCIORJKIPOAN43RC54KW2FXC6CFSRLQSEWY6EMAUCQVQ4)
+- Verifier (performance circuit): [`CB2GM6PLL4E2WMH2PETK2KGGJAX6FSDM3RZ2RME6DUTZWJV7YOGW5LPQ`](https://stellar.expert/explorer/testnet/contract/CB2GM6PLL4E2WMH2PETK2KGGJAX6FSDM3RZ2RME6DUTZWJV7YOGW5LPQ)
+- Demo oracle: [`CAXVVWJMHBJ3SVYG6M33IGIG4DDENL5L3FE3OCLFVJPPLOZIL5F63HUB`](https://stellar.expert/explorer/testnet/contract/CAXVVWJMHBJ3SVYG6M33IGIG4DDENL5L3FE3OCLFVJPPLOZIL5F63HUB)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`96de5346…7b400fa3`](https://stellar.expert/explorer/testnet/tx/96de5346d6b27fb7cda4669b3ac0da804a1f4c10830cd52126baa28b7b400fa3)
+- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`31467a9f…75c59462`](https://stellar.expert/explorer/testnet/tx/31467a9f7393ccbf06aefceede8c8e8d84d61f1e720a99870cc6c10775c59462)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 - Copier `GA2DXZRIU3UHALLZF4U4ANEM2TOP52KELXOWKG2PTBK6L3SXDC3QYEET` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (`Error(Contract, #9)`, InvalidProof)
 
@@ -89,7 +89,7 @@ Every transaction hash (registration, each commitment, each claim) is in `deploy
 ## Tests
 
 ```
-cargo test         # 22 contract tests (verifier: 7, registry: 15)
+cargo test         # 24 contract tests (verifier: 7, registry: 17)
 npm run day4       # circuit tests (reuses the published key unless the circuit changed)
 ```
 
@@ -97,7 +97,7 @@ What the tests cover:
 
 - **Hash compatibility:** the registry's Poseidon accumulator and its `trader_id` / `acc_0` derivation equal the values computed by the scripts, byte for byte, on shared test vectors.
 - **Registry rules:** one commitment per period, registration required, missing price (for any of the three assets) or price older than one period rejected, lot price out of range rejected, non-canonical field element rejected, trader signature required.
-- **Circuit:** true claims prove (a winning record with its Sharpe ratio, a losing record with its negative return, a drawdown-only claim); a return overstated by 0.01 %, an understated drawdown, a Sharpe ratio overstated by 0.01, a loss claimed as a non-negative return, a positive Sharpe on a losing record, a BTC position edited afterwards, an invented ETH price, a wrong window start, a gross exposure above capital, under-declared absolute exposures and a drawdown above 100 % all fail.
+- **Circuit:** true claims prove (a winning record with its Sharpe ratio, a losing record with its negative return, a drawdown-only claim, an inactive portfolio without Sharpe, a single active asset); an inactive portfolio claiming any Sharpe ratio fails; a return overstated by 0.01 %, an understated drawdown, a Sharpe ratio overstated by 0.01, a loss claimed as a non-negative return, a positive Sharpe on a losing record, a BTC position edited afterwards, an invented ETH price, a wrong window start, a gross exposure above capital, under-declared absolute exposures and a drawdown above 100 % all fail.
 - **Claims and replay:** a true claim is verified and stored; any overstated threshold or smaller capital is rejected; an incomplete window, a shifted window and a proof copied by another trader are rejected, including a copier who mirrored the exact same 16 commitments at the same prices (tested in Rust, in the circuit tests and on testnet by `npm run demo`).
 
 Costs measured in tests: about 3.7 M CPU instructions per commitment (three oracle reads and a 5-input Poseidon) and about 34 M per `verify_claim`, well inside Soroban limits.
@@ -111,7 +111,7 @@ Costs measured in tests: about 3.7 M CPU instructions per commitment (three orac
 - **Window selection.** A trader could prove only their best 16-period window. The registry keeps every commitment and every claim with its window, so cherry-picking is visible.
 - **Multiple accounts.** A trader could run several accounts and show the best one. Account age and the full claim history are public; a stake or an identity layer is future work.
 - **Three fixed assets, whole lots.** The portfolio is XLM, BTC and ETH, positions are whole lots between -32,768 and 32,767 (lot sizes are set per asset when the registry is deployed), and the leverage limit is a gross exposure of 1× the declared capital.
-- **Sharpe is per period, on PnL.** The circuit compares the mean of the per-period PnL with its standard deviation (no risk-free rate, no annualization), which is the usual approximation for short windows.
+- **Sharpe is per period, on 15 observations.** The circuit compares the mean of the 15 per-period PnL values of a window with their standard deviation (no risk-free rate, not annualized). With so few observations it is a rough indicator, not a precise statistic. Any Sharpe claim also requires a strictly positive total PnL (S >= 1), which rules out the 0/0 case: an inactive portfolio cannot claim a Sharpe ratio.
 
 ## Roadmap
 

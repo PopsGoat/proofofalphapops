@@ -16,6 +16,9 @@ const PERF_VK: &str = include_str!("../../../fixtures/perf/vk.json");
 const PERF_PROOF: &str = include_str!("../../../fixtures/perf/proof.json");
 const PERF_CLAIM: &str = include_str!("../../../fixtures/perf/claim.json");
 const PERF_HISTORY: &str = include_str!("../../../fixtures/perf/history.json");
+const INACTIVE_PROOF: &str = include_str!("../../../fixtures/perf_inactive/proof.json");
+const INACTIVE_CLAIM: &str = include_str!("../../../fixtures/perf_inactive/claim.json");
+const INACTIVE_HISTORY: &str = include_str!("../../../fixtures/perf_inactive/history.json");
 const EPOCH: u64 = 10;
 
 fn dec_to_u256(env: &Env, dec: &str) -> U256 {
@@ -60,7 +63,11 @@ fn perf_vk(env: &Env) -> VerificationKey {
 }
 
 fn perf_proof(env: &Env) -> Proof {
-    let pr: serde_json::Value = serde_json::from_str(PERF_PROOF).unwrap();
+    proof_from(env, PERF_PROOF)
+}
+
+fn proof_from(env: &Env, json: &str) -> Proof {
+    let pr: serde_json::Value = serde_json::from_str(json).unwrap();
     Proof {
         a: hex_to_bytes::<64>(env, &jstr(&pr["a"])),
         b: hex_to_bytes::<128>(env, &jstr(&pr["b"])),
@@ -369,4 +376,77 @@ fn trois_prix_lus_et_bornes() {
     let c = s.reg.get_commit(&s.trader, &0).unwrap();
     assert_eq!(c.prices, vec![&s.env, 1_250_000i128, 45_000_000, 15_000_000]);
     assert_eq!(s.reg.assets().len(), 3);
+}
+
+#[test]
+fn portefeuille_inactif_ne_prouve_aucun_sharpe() {
+    // Un trader qui ne prend aucune position (S = Q = 0). Sa preuve valide de
+    // « rendement >= 0 %, drawdown <= 0 % » est acceptee sans Sharpe, et refusee des qu'on
+    // y lit un Sharpe > 0. Le circuit exige S >= 1 pour tout Sharpe > 0 : aucune preuve
+    // « inactif + Sharpe » ne peut meme etre generee (scripts/day4_test.js, cas 15 et 16).
+    let s = setup();
+    s.reg.register(&s.trader);
+    let hist: std::vec::Vec<serde_json::Value> = serde_json::from_str(INACTIVE_HISTORY).unwrap();
+    for st in hist.iter() {
+        set_px(&s, &px_of(&s.env, &st["prices"]));
+        s.reg.commit(&s.trader, &dec_to_u256(&s.env, &jstr(&st["commitment"])));
+        advance(&s.env, EPOCH);
+    }
+    let c: serde_json::Value = serde_json::from_str(INACTIVE_CLAIM).unwrap();
+    let capital: u64 = jstr(&c["capital"]).parse().unwrap();
+    let rmin: i32 = jstr(&c["rmin_bps"]).parse().unwrap();
+    let ddmax: u32 = jstr(&c["ddmax_bps"]).parse().unwrap();
+    let p = proof_from(&s.env, INACTIVE_PROOF);
+    for k in [1u32, 100, 4095] {
+        let r = s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &k, &p);
+        assert_eq!(r, Err(Ok(Error::InvalidProof)), "Sharpe x100 = {}", k);
+    }
+    assert_eq!(s.reg.verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &0, &p), 0);
+    let claim = s.reg.get_claim(&s.trader, &0).unwrap();
+    assert_eq!(claim.sharpe_x100, 0);
+}
+
+#[test]
+fn taille_de_lot_appliquee_aux_prix_reflector() {
+    // Prix a 14 decimales comme Reflector : le registre les ramene au prix d'un lot.
+    let env = Env::default();
+    env.mock_all_auths();
+    env.cost_estimate().budget().reset_unlimited();
+    env.ledger().set_timestamp(1_000_000);
+    let admin = Address::generate(&env);
+    let oracle_id = env.register(DemoOracle, (admin, 14u32));
+    let assets = vec![
+        &env,
+        AssetConfig { asset: Asset::Other(symbol_short!("XLM")), shift: 7 },
+        AssetConfig { asset: Asset::Other(symbol_short!("BTC")), shift: 11 },
+        AssetConfig { asset: Asset::Other(symbol_short!("ETH")), shift: 10 },
+    ];
+    let verifier_id = env.register(Groth16Verifier, (perf_vk(&env),));
+    let reg_id = env.register(Registry, (oracle_id.clone(), assets, EPOCH, verifier_id));
+    let oracle = DemoOracleClient::new(&env, &oracle_id);
+    let reg = RegistryClient::new(&env, &reg_id);
+    let trader = Address::from_str(&env, TRADER_A);
+    reg.register(&trader);
+    let names = [symbol_short!("XLM"), symbol_short!("BTC"), symbol_short!("ETH")];
+    let raw: [i128; 3] = [11_486_470_000_000, 4_574_115_700_000_000_000, 150_471_310_000_000_000];
+    let mut v = Vec::new(&env);
+    for i in 0..3 {
+        v.push_back((OAsset::Other(names[i].clone()), raw[i]));
+    }
+    oracle.set_prices(&v);
+    reg.commit(&trader, &U256::from_u32(&env, 1));
+    let c = reg.get_commit(&trader, &0).unwrap();
+    // 0,1148647 $ par XLM ; 4,5741157 $ par 0,0001 BTC ; 1,5047131 $ par 0,001 ETH (7 decimales)
+    assert_eq!(c.prices, vec![&env, 1_148_647i128, 45_741_157, 15_047_131]);
+    // Un shift trop petit ferait depasser 2^48 : refuse
+    let assets_bad = vec![
+        &env,
+        AssetConfig { asset: Asset::Other(symbol_short!("XLM")), shift: 7 },
+        AssetConfig { asset: Asset::Other(symbol_short!("BTC")), shift: 0 },
+        AssetConfig { asset: Asset::Other(symbol_short!("ETH")), shift: 10 },
+    ];
+    let verifier2 = env.register(Groth16Verifier, (perf_vk(&env),));
+    let reg2 = RegistryClient::new(&env, &env.register(Registry, (oracle_id.clone(), assets_bad, EPOCH, verifier2)));
+    reg2.register(&trader);
+    assert_eq!(reg2.try_commit(&trader, &U256::from_u32(&env, 1)), Err(Ok(Error::PriceOutOfRange)));
 }

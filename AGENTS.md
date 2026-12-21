@@ -34,7 +34,7 @@ The first line is the claim verified on-chain. The two `Error(Contract, #9)` (In
 
 | Command | What it does |
 | --- | --- |
-| `cargo test` | 22 contract tests (verifier 7, registry 15) |
+| `cargo test` | 24 contract tests (verifier 7, registry 17) |
 | `npm run test:circuit` | circuit tests from `artifacts/`: true claims accepted, cheating attempts and the copier replay rejected |
 | `npm run web` | profile page at http://localhost:8080/web/, reads the testnet directly |
 | `node scripts/web_check.js` | same read as the page, in the terminal |
