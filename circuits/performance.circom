@@ -1,6 +1,6 @@
 pragma circom 2.1.6;
 
-// ProofOfAlpha - jour 4 : circuit de performance.
+// ProofOfAlpha - circuit de performance d'un portefeuille de K actifs.
 //
 // Le trader prouve, sur N engagements consecutifs de son registre, que :
 //   - les positions secretes et les prix redonnent exactement l'accumulateur
@@ -8,16 +8,17 @@ pragma circom 2.1.6;
 //   - le rendement final est >= rmin (en points de base, negatif possible :
 //     on passe rfloor = 10000 + rmin, donc rfloor = 0 = aucune contrainte de rendement) ;
 //   - le drawdown depuis le plus haut reste <= ddmax_bps a chaque periode ;
-//   - l'exposition |position x prix| ne depasse jamais LEV x capital ;
+//   - l'exposition brute (somme des |position x prix| sur les K actifs) ne depasse
+//     jamais LEV x capital ;
 //   - le ratio de Sharpe par periode des PnL est >= sharpe_x100 / 100
 //     (0 = aucune contrainte de Sharpe).
 // Rien n'est revele sur les positions.
 //
 // Conventions (identiques a scripts/lib/chain.js et au contrat registry) :
-//   u_t    = position_t + 32768, dans [0, 65535]
-//   c_t    = Poseidon(u_t, sel_t)
-//   acc_t  = Poseidon(acc_{t-1}, c_t, prix_t)
-//   PnL_t  = position_t x (prix_{t+1} - prix_t)   (position tenue jusqu'a l'engagement suivant)
+//   u_t[k] = position_t[k] + 32768, dans [0, 65535], en lots de l'actif k
+//   c_t    = Poseidon(u_t[0], ..., u_t[K-1], sel_t)
+//   acc_t  = Poseidon(acc_{t-1}, c_t, prix_t[0], ..., prix_t[K-1])   (prix d'un lot)
+//   PnL_t  = somme_k position_t[k] x (prix_{t+1}[k] - prix_t[k])
 //   equite_0 = capital, equite_{t+1} = equite_t + PnL_t
 // Sharpe sans division, avec M = N - 1 PnL, S = somme des PnL, Q = somme des PnL^2,
 // s = sharpe_x100 / 100 : moyenne >= s x ecart-type  <=>  S >= 0 et
@@ -28,11 +29,12 @@ include "circomlib/circuits/poseidon.circom";
 include "circomlib/circuits/bitify.circom";
 include "circomlib/circuits/comparators.circom";
 
-template Performance(N, LEV) {
+template Performance(N, K, LEV) {
     // Prives
-    signal input u[N];        // positions decalees
+    signal input u[N][K];      // positions decalees, en lots
     signal input salt[N];
-    signal input price[N];    // prix lus par le contrat (lies a l'accumulateur)
+    signal input price[N][K];  // prix d'un lot lus par le contrat (lies a l'accumulateur)
+    signal input absExpo[N][K]; // |position x prix|, fourni par le prouveur et controle
 
     // Publics
     signal input acc_start;   // accumulateur avant le premier engagement de la fenetre
@@ -56,39 +58,52 @@ template Performance(N, LEV) {
     ddMax.in[1] <== 10000;
     ddMax.out === 1;
 
-    // --- Positions, prix, levier, chaine de hash
-    signal p[N];
-    signal expo[N];
-    component uBits[N];
-    component pBits[N];
-    component levHi[N];
-    component levLo[N];
+    // --- Positions, prix, exposition, chaine de hash
+    signal p[N][K];
+    signal expo[N][K];
+    signal grossAcc[N][K + 1];
+    component uBits[N][K];
+    component pBits[N][K];
+    component absHi[N][K];
+    component absLo[N][K];
+    component grossOk[N];
     component hc[N];
     component ha[N];
     for (var t = 0; t < N; t++) {
-        uBits[t] = Num2Bits(16);
-        uBits[t].in <== u[t];
-        pBits[t] = Num2Bits(48);
-        pBits[t].in <== price[t] - 1;     // 1 <= prix <= 2^48
-        p[t] <== u[t] - 32768;
+        hc[t] = Poseidon(K + 1);
+        ha[t] = Poseidon(K + 2);
+        grossAcc[t][0] <== 0;
+        for (var k = 0; k < K; k++) {
+            uBits[t][k] = Num2Bits(16);
+            uBits[t][k].in <== u[t][k];
+            pBits[t][k] = Num2Bits(48);
+            pBits[t][k].in <== price[t][k] - 1;   // 1 <= prix <= 2^48
+            p[t][k] <== u[t][k] - 32768;
 
-        expo[t] <== p[t] * price[t];
-        levHi[t] = Num2Bits(80);
-        levHi[t].in <== LEV * capital - expo[t];
-        levLo[t] = Num2Bits(80);
-        levLo[t].in <== LEV * capital + expo[t];
+            // absExpo >= |position x prix| : absExpo - expo >= 0 et absExpo + expo >= 0
+            expo[t][k] <== p[t][k] * price[t][k];
+            absHi[t][k] = Num2Bits(80);
+            absHi[t][k].in <== absExpo[t][k] - expo[t][k];
+            absLo[t][k] = Num2Bits(80);
+            absLo[t][k].in <== absExpo[t][k] + expo[t][k];
+            grossAcc[t][k + 1] <== grossAcc[t][k] + absExpo[t][k];
 
-        hc[t] = Poseidon(2);
-        hc[t].inputs[0] <== u[t];
-        hc[t].inputs[1] <== salt[t];
-        ha[t] = Poseidon(3);
+            hc[t].inputs[k] <== u[t][k];
+            ha[t].inputs[k + 2] <== price[t][k];
+        }
+        // exposition brute <= LEV x capital
+        grossOk[t] = Num2Bits(80);
+        grossOk[t].in <== LEV * capital - grossAcc[t][K];
+
+        hc[t].inputs[K] <== salt[t];
         ha[t].inputs[0] <== (t == 0) ? acc_start : ha[t - 1].out;
         ha[t].inputs[1] <== hc[t].out;
-        ha[t].inputs[2] <== price[t];
     }
     acc_end === ha[N - 1].out;
 
-    // --- Equite, plus haut, drawdown
+    // --- PnL du portefeuille, equite, plus haut, drawdown
+    signal pnlPart[N - 1][K + 1];
+    signal pnlTerm[N - 1][K];
     signal pnl[N - 1];
     signal eq[N];
     signal pic[N];
@@ -100,7 +115,12 @@ template Performance(N, LEV) {
     pic[0] <== capital;
     picStep[0] <== 0;
     for (var t = 1; t < N; t++) {
-        pnl[t - 1] <== p[t - 1] * (price[t] - price[t - 1]);
+        pnlPart[t - 1][0] <== 0;
+        for (var k = 0; k < K; k++) {
+            pnlTerm[t - 1][k] <== p[t - 1][k] * (price[t][k] - price[t - 1][k]);
+            pnlPart[t - 1][k + 1] <== pnlPart[t - 1][k] + pnlTerm[t - 1][k];
+        }
+        pnl[t - 1] <== pnlPart[t - 1][K];
         eq[t] <== eq[t - 1] + pnl[t - 1];
         eqBits[t] = Num2Bits(80);
         eqBits[t].in <== eq[t] - 1;       // l'equite reste strictement positive
@@ -155,4 +175,4 @@ template Performance(N, LEV) {
     sharpeOk.out === 1;
 }
 
-component main {public [acc_start, acc_end, capital, rfloor, ddmax_bps, sharpe_x100]} = Performance(16, 1);
+component main {public [acc_start, acc_end, capital, rfloor, ddmax_bps, sharpe_x100]} = Performance(16, 3, 1);

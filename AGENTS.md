@@ -21,7 +21,7 @@ npm run demo
 Expected end of output (about 6 minutes):
 
 ```
-Declaration n. 0 verifiee : rendement >= 12.38 %, drawdown <= 1.38 %, Sharpe par periode >= 0.79
+Declaration n. 0 verifiee : rendement >= 9.31 %, drawdown <= 0.51 %, Sharpe par periode >= 1.18
 == 8. Test negatif (simulation) : la meme preuve avec un rendement exagere de 0,01 %
 Resultat : Error(Contract, #9)
 == 9. Attaque du copieur (simulation) : memes engagements, memes prix, preuve du trader rejouee
@@ -34,12 +34,12 @@ The first line is the claim verified on-chain. The two `Error(Contract, #9)` (In
 
 | Command | What it does |
 | --- | --- |
-| `cargo test` | 21 contract tests (verifier 7, registry 14) |
+| `cargo test` | 22 contract tests (verifier 7, registry 15) |
 | `npm run test:circuit` | circuit tests from `artifacts/`: true claims accepted, cheating attempts and the copier replay rejected |
 | `npm run web` | profile page at http://localhost:8080/web/, reads the testnet directly |
 | `node scripts/web_check.js` | same read as the page, in the terminal |
 | `npm run day4` | rebuild the circuit and run its tests (needs circom 2.2); the trusted setup is redone only if the circuit changed |
-| `bash scripts/live_reflector.sh` | live session with the Reflector oracle, 16 periods of 10 minutes (about 2 h 40) |
+| `bash scripts/live_reflector.sh` | live session with the Reflector oracle on XLM, BTC and ETH, 16 periods of 10 minutes (about 2 h 40) |
 
 ## Layout
 

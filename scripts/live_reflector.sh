@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # ProofOfAlpha - session en conditions reelles sur le testnet, avec l'oracle Reflector.
-# Un registre est deploye avec Reflector (sources CEX/DEX, XLM/USD, 14 decimales, mise a jour
-# toutes les 5 minutes) comme oracle. Un trader suit une strategie simple (momentum : acheteur
-# si le dernier prix a monte, vendeur s'il a baisse) pendant 16 periodes de 10 minutes, puis
-# prouve sa performance reelle, gain ou perte. Duree : environ 2 h 40.
+# Un registre est deploye avec Reflector (sources CEX/DEX, 14 decimales, mise a jour toutes les
+# 5 minutes) comme oracle, sur un portefeuille de 3 actifs : XLM (lot de 1 XLM), BTC (lot de
+# 0,0001 BTC) et ETH (lot de 0,001 ETH). Un trader suit une strategie simple sur chaque actif
+# (momentum : acheteur si le dernier prix a monte, vendeur s'il a baisse) pendant 16 periodes
+# de 10 minutes, puis prouve sa performance reelle, gain ou perte. Duree : environ 2 h 40.
 # Testnet uniquement.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,8 +13,11 @@ NETWORK=testnet
 KEY="${STELLAR_ACCOUNT:-proofofalpha-live}"
 REFLECTOR="${REFLECTOR:-CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63}"  # Reflector testnet, CEX & DEX
 export EPOCH_SECS="${EPOCH_SECS:-600}"   # >= 2 x la frequence de Reflector (300 s) : le prix doit dater de moins d'une periode
-SIZE=1000                    # 1000 XLM par position
-CAPITAL=20000000000000000    # 200 USD a 14 decimales
+SIZES=(500 10 30)             # lots par position : 500 XLM, 0,001 BTC, 0,03 ETH
+SYMBOLS=(XLM BTC ETH)
+CAPITAL=2000000000            # 200 USD, en prix par lot a 7 decimales
+# shift : prix d'un lot = prix Reflector (14 decimales) / 10^shift, ramene a 7 decimales
+ASSETS_JSON='[{"asset":{"Other":"XLM"},"shift":7},{"asset":{"Other":"BTC"},"shift":11},{"asset":{"Other":"ETH"},"shift":10}]'
 SECRET=".trader/live.json"
 export OUT=deployments/live-reflector.json
 LOG=deployments/live_reflector.log
@@ -36,23 +40,27 @@ log "Trader : $ADDR"
 VERIFIER=$(stellar contract deploy --wasm target/wasm32v1-none/release/groth16_verifier.wasm \
   --source-account "$KEY" --network "$NETWORK" -- --vk "$(cat fixtures/perf/vk.json)" 2>>"$LOG" | tail -n 1)
 REGISTRY=$(stellar contract deploy --wasm target/wasm32v1-none/release/registry.wasm \
-  --source-account "$KEY" --network "$NETWORK" -- --oracle "$REFLECTOR" --asset '{"Other":"XLM"}' \
+  --source-account "$KEY" --network "$NETWORK" -- --oracle "$REFLECTOR" --assets "$ASSETS_JSON" \
   --epoch_secs "$EPOCH_SECS" --verifier "$VERIFIER" 2>>"$LOG" | tail -n 1)
 log "Verificateur : $VERIFIER"
 log "Registre branche sur Reflector : $REGISTRY"
 inv "$REGISTRY" --send=yes -- register --trader "$ADDR" > "$TMP" 2>&1 || { cat "$TMP"; exit 1; }
 REG_TX=$(txhash "$TMP")
 
-PREV=""
+PREV=("" "" "")
 COMMITS=()
 for i in $(seq 0 15); do
   T0=$(date +%s)
-  PRICE=$(inv "$REFLECTOR" --send=no -- lastprice --asset '{"Other":"XLM"}' 2>/dev/null | tail -n 1 | node -pe 'JSON.parse(require("fs").readFileSync(0)).price')
-  # Strategie momentum, decidee avec les seuls prix deja connus
-  if [ -z "$PREV" ]; then POS=$SIZE
-  elif node -e "process.exit(BigInt('$PRICE') >= BigInt('$PREV') ? 0 : 1)"; then POS=$SIZE
-  else POS=$((-SIZE)); fi
-  C=$(node scripts/trader.js commit "$POS" "$SECRET")
+  POS=()
+  for k in 0 1 2; do
+    PRICE=$(inv "$REFLECTOR" --send=no -- lastprice --asset "{\"Other\":\"${SYMBOLS[$k]}\"}" 2>/dev/null | tail -n 1 | node -pe 'JSON.parse(require("fs").readFileSync(0)).price')
+    # Strategie momentum, decidee avec les seuls prix deja connus
+    if [ -z "${PREV[$k]}" ]; then POS+=("${SIZES[$k]}")
+    elif node -e "process.exit(BigInt('$PRICE') >= BigInt('${PREV[$k]}') ? 0 : 1)"; then POS+=("${SIZES[$k]}")
+    else POS+=("$((-SIZES[k]))"); fi
+    PREV[$k]=$PRICE
+  done
+  C=$(node scripts/trader.js commit "$(IFS=,; echo "${POS[*]}")" "$SECRET")
   for try in 1 2 3 4 5 6; do
     if inv "$REGISTRY" --send=yes -- commit --trader "$ADDR" --commitment "$C" > "$TMP" 2>&1; then break; fi
     if grep -q 'Contract, #3' "$TMP"; then sleep 10; continue; fi
@@ -60,8 +68,7 @@ for i in $(seq 0 15); do
     cat "$TMP" >> "$LOG"; log "ERREUR a la periode $i"; exit 1
   done
   TX=$(txhash "$TMP"); COMMITS+=("$TX")
-  log "periode $i : prix Reflector lu ~ $PRICE, engagement envoye ($TX)"
-  PREV=$PRICE
+  log "periode $i : engagement des 3 positions secretes envoye ($TX)"
   if [ "$i" -lt 15 ]; then WAIT=$(( EPOCH_SECS + 5 - ($(date +%s) - T0) )); [ "$WAIT" -gt 0 ] && sleep "$WAIT"; fi
 done
 
@@ -82,7 +89,8 @@ fi
 node -e '
 const [reg,ver,refl,tr,rt,ct,res]=process.argv.slice(1,8); const commits=process.argv.slice(8);
 let claim=null; try{claim=require("./build/live_claim/claim.json")}catch(e){}
-require("fs").writeFileSync(process.env.OUT, JSON.stringify({network:"testnet",oracle:"Reflector (CEX & DEX)",oracle_id:refl,registry:reg,verifier:ver,trader:tr,
+const assets=["XLM (lot 1 XLM)","BTC (lot 0.0001 BTC)","ETH (lot 0.001 ETH)"];
+require("fs").writeFileSync(process.env.OUT, JSON.stringify({network:"testnet",oracle:"Reflector (CEX & DEX)",oracle_id:refl,assets,registry:reg,verifier:ver,trader:tr,
  epoch_secs:Number(process.env.EPOCH_SECS||600),register_tx:rt,commit_txs:commits,result:res,claim_tx:ct||null,claim,date:new Date().toISOString()},null,2)+"\n")' \
  "$REGISTRY" "$VERIFIER" "$REFLECTOR" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RESULT" "${COMMITS[@]}"
 log "Termine, resume dans $OUT"

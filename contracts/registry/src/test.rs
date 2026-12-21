@@ -82,9 +82,14 @@ fn setup<'a>() -> Setup<'a> {
     env.ledger().set_timestamp(1_000_000);
     let admin = Address::generate(&env);
     let oracle_id = env.register(DemoOracle, (admin, 7u32));
-    let asset = Asset::Other(symbol_short!("XLM"));
+    let assets = vec![
+        &env,
+        AssetConfig { asset: Asset::Other(symbol_short!("XLM")), shift: 0 },
+        AssetConfig { asset: Asset::Other(symbol_short!("BTC")), shift: 0 },
+        AssetConfig { asset: Asset::Other(symbol_short!("ETH")), shift: 0 },
+    ];
     let verifier_id = env.register(Groth16Verifier, (perf_vk(&env),));
-    let reg_id = env.register(Registry, (oracle_id.clone(), asset, EPOCH, verifier_id));
+    let reg_id = env.register(Registry, (oracle_id.clone(), assets, EPOCH, verifier_id));
     let trader = Address::from_str(&env, TRADER_A);
     Setup {
         oracle: DemoOracleClient::new(&env, &oracle_id),
@@ -94,8 +99,20 @@ fn setup<'a>() -> Setup<'a> {
     }
 }
 
-fn xlm() -> OAsset {
-    OAsset::Other(symbol_short!("XLM"))
+/// Publie les prix par lot de XLM, BTC et ETH dans l'oracle de demo.
+fn set_px(s: &Setup, px: &[i128; 3]) {
+    let names = [symbol_short!("XLM"), symbol_short!("BTC"), symbol_short!("ETH")];
+    let mut v = Vec::new(&s.env);
+    for i in 0..3 {
+        v.push_back((OAsset::Other(names[i].clone()), px[i]));
+    }
+    s.oracle.set_prices(&v);
+}
+
+fn px_of(env: &Env, v: &serde_json::Value) -> [i128; 3] {
+    let _ = env;
+    let a = v.as_array().unwrap();
+    [jstr(&a[0]).parse().unwrap(), jstr(&a[1]).parse().unwrap(), jstr(&a[2]).parse().unwrap()]
 }
 
 fn advance(env: &Env, secs: u64) {
@@ -112,13 +129,13 @@ fn accumulateur_identique_a_circomlib() {
     let steps = vectors["steps"].as_array().unwrap();
     let txt = |v: &serde_json::Value| String::from(v.as_str().unwrap());
     for (i, st) in steps.iter().enumerate() {
-        let price: i128 = txt(&st["price"]).parse().unwrap();
-        s.oracle.set_price(&xlm(), &price);
+        let px = px_of(&s.env, &st["prices"]);
+        set_px(&s, &px);
         let c = dec_to_u256(&s.env, &txt(&st["commitment"]));
         let acc = s.reg.commit(&s.trader, &c);
         assert_eq!(acc, dec_to_u256(&s.env, &txt(&st["acc"])), "periode {}", i);
         let rec = s.reg.get_commit(&s.trader, &(i as u32)).unwrap();
-        assert_eq!(rec.price, price);
+        assert_eq!(rec.prices, vec![&s.env, px[0], px[1], px[2]]);
         assert_eq!(rec.commitment, c);
         advance(&s.env, EPOCH);
     }
@@ -131,7 +148,7 @@ fn accumulateur_identique_a_circomlib() {
 fn un_seul_engagement_par_periode() {
     let s = setup();
     s.reg.register(&s.trader);
-    s.oracle.set_price(&xlm(), &1_250_000);
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 1));
     advance(&s.env, EPOCH - 1);
     let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 2));
@@ -144,7 +161,7 @@ fn un_seul_engagement_par_periode() {
 #[test]
 fn inscription_obligatoire_et_unique() {
     let s = setup();
-    s.oracle.set_price(&xlm(), &1_250_000);
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
     let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 1));
     assert_eq!(r, Err(Ok(Error::NotRegistered)));
     s.reg.register(&s.trader);
@@ -157,13 +174,13 @@ fn prix_absent_ou_perime_refuse() {
     s.reg.register(&s.trader);
     let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 1));
     assert_eq!(r, Err(Ok(Error::NoPrice)));
-    s.oracle.set_price(&xlm(), &1_250_000);
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
     advance(&s.env, EPOCH);
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 1)); // prix vieux d'exactement une periode : accepte
     advance(&s.env, EPOCH);
     let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 2)); // deux periodes : refuse
     assert_eq!(r, Err(Ok(Error::StalePrice)));
-    s.oracle.set_price(&xlm(), &1_260_000); // prix republie : accepte
+    set_px(&s, &[1_260_000, 45_000_000, 15_000_000]); // prix republie : accepte
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 2));
     advance(&s.env, EPOCH + 1);
     let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 3)); // prix d'une periode + 1 s : refuse
@@ -174,7 +191,7 @@ fn prix_absent_ou_perime_refuse() {
 fn engagement_hors_du_corps_refuse() {
     let s = setup();
     s.reg.register(&s.trader);
-    s.oracle.set_price(&xlm(), &1_250_000);
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
     let r = s.reg.try_commit(&s.trader, &fr_modulus(&s.env));
     assert_eq!(r, Err(Ok(Error::NonCanonicalCommitment)));
 }
@@ -183,7 +200,7 @@ fn engagement_hors_du_corps_refuse() {
 fn le_trader_doit_signer() {
     let s = setup();
     s.reg.register(&s.trader);
-    s.oracle.set_price(&xlm(), &1_250_000);
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 7));
     let auths = s.env.auths();
     assert_eq!(auths.last().unwrap().0, s.trader);
@@ -193,7 +210,7 @@ fn le_trader_doit_signer() {
 fn cout_d_un_engagement() {
     let s = setup();
     s.reg.register(&s.trader);
-    s.oracle.set_price(&xlm(), &1_250_000);
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
     s.env.cost_estimate().budget().reset_default();
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 7));
     std::println!("instructions CPU par engagement : {}", s.env.cost_estimate().budget().cpu_instruction_cost());
@@ -203,8 +220,7 @@ fn cout_d_un_engagement() {
 fn commit_history(s: &Setup, trader: &Address, n: usize) {
     let hist: std::vec::Vec<serde_json::Value> = serde_json::from_str(PERF_HISTORY).unwrap();
     for st in hist.iter().take(n) {
-        let price: i128 = jstr(&st["price"]).parse().unwrap();
-        s.oracle.set_price(&xlm(), &price);
+        set_px(&s, &px_of(&s.env, &st["prices"]));
         s.reg.commit(trader, &dec_to_u256(&s.env, &jstr(&st["commitment"])));
         advance(&s.env, EPOCH);
     }
@@ -270,7 +286,7 @@ fn preuve_d_un_autre_trader_refusee() {
     let copieur = Address::generate(&s.env);
     s.reg.register(&copieur);
     for i in 0..16u32 {
-        s.oracle.set_price(&xlm(), &1_250_000);
+        set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
         s.reg.commit(&copieur, &U256::from_u32(&s.env, 1000 + i));
         advance(&s.env, EPOCH);
     }
@@ -284,7 +300,7 @@ fn fenetre_decalee_refusee() {
     let s = setup();
     s.reg.register(&s.trader);
     commit_history(&s, &s.trader, 16);
-    s.oracle.set_price(&xlm(), &1_400_000);
+    set_px(&s, &[1_400_000, 45_000_000, 15_000_000]);
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 5));
     let (capital, rmin, ddmax, sh) = claim_params();
     let r = s.reg.try_verify_claim(&s.trader, &1, &capital, &rmin, &ddmax, &sh, &perf_proof(&s.env));
@@ -319,8 +335,7 @@ fn copieur_aux_memes_engagements_refuse() {
     s.reg.register(&copieur);
     let hist: std::vec::Vec<serde_json::Value> = serde_json::from_str(PERF_HISTORY).unwrap();
     for st in hist.iter() {
-        let price: i128 = jstr(&st["price"]).parse().unwrap();
-        s.oracle.set_price(&xlm(), &price);
+        set_px(&s, &px_of(&s.env, &st["prices"]));
         let c = dec_to_u256(&s.env, &jstr(&st["commitment"]));
         s.reg.commit(&s.trader, &c);
         s.reg.commit(&copieur, &c);
@@ -335,4 +350,23 @@ fn copieur_aux_memes_engagements_refuse() {
     let r = s.reg.try_verify_claim(&copieur, &0, &capital, &rmin, &ddmax, &sh, &p);
     assert_eq!(r, Err(Ok(Error::InvalidProof)));
     assert_eq!(s.reg.trader(&copieur).unwrap().claims, 0);
+}
+
+#[test]
+fn trois_prix_lus_et_bornes() {
+    let s = setup();
+    s.reg.register(&s.trader);
+    // Un seul actif publie : les deux autres manquent
+    s.oracle.set_price(&OAsset::Other(symbol_short!("XLM")), &1_250_000);
+    let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 1));
+    assert_eq!(r, Err(Ok(Error::NoPrice)));
+    // Prix par lot au-dela de 2^48 : refuse (shift mal regle)
+    set_px(&s, &[1_250_000, 1i128 << 48, 15_000_000]);
+    let r = s.reg.try_commit(&s.trader, &U256::from_u32(&s.env, 1));
+    assert_eq!(r, Err(Ok(Error::PriceOutOfRange)));
+    set_px(&s, &[1_250_000, 45_000_000, 15_000_000]);
+    s.reg.commit(&s.trader, &U256::from_u32(&s.env, 1));
+    let c = s.reg.get_commit(&s.trader, &0).unwrap();
+    assert_eq!(c.prices, vec![&s.env, 1_250_000i128, 45_000_000, 15_000_000]);
+    assert_eq!(s.reg.assets().len(), 3);
 }

@@ -15,19 +15,24 @@ const short = (h) => (h.length > 20 ? h.slice(0, 10) + "…" + h.slice(-8) : h);
 const link = (path, text) => `<a href="${EXPLORER}/${path}" target="_blank" rel="noopener">${text}</a>`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-function drawChart(commits) {
+const COLORS = ["#58a6ff", "#f0883e", "#a371f7"];
+
+// Une courbe par actif, prix ramenes a un indice 100 a la premiere periode.
+function drawChart(commits, assets) {
   const svg = $("chart");
-  const prices = commits.map((c) => Number(c.price));
-  if (prices.length < 2) { svg.innerHTML = ""; return; }
-  const min = Math.min(...prices), max = Math.max(...prices), span = max - min || 1;
-  const x = (i) => 20 + (i * 600) / (prices.length - 1);
-  const y = (p) => 160 - ((p - min) / span) * 140;
-  const pts = prices.map((p, i) => `${x(i)},${y(p)}`).join(" ");
-  svg.innerHTML =
-    `<polyline points="${pts}" fill="none" stroke="#58a6ff" stroke-width="2"/>` +
-    prices.map((p, i) => `<circle cx="${x(i)}" cy="${y(p)}" r="3" fill="#58a6ff"><title>#${i} ${fmtPrice(p)}</title></circle>`).join("") +
-    `<text x="24" y="16" fill="#8b949e" font-size="11">${fmtPrice(max)}</text>` +
-    `<text x="24" y="174" fill="#8b949e" font-size="11">${fmtPrice(min)}</text>`;
+  if (commits.length < 2) { svg.innerHTML = ""; return; }
+  const series = assets.map((_, k) => commits.map((c) => (100 * Number(c.prices[k])) / Number(commits[0].prices[k])));
+  const all = series.flat();
+  const min = Math.min(...all), max = Math.max(...all), span = max - min || 1;
+  const x = (i) => 20 + (i * 600) / (commits.length - 1);
+  const y = (v) => 160 - ((v - min) / span) * 140;
+  svg.innerHTML = series.map((ser, k) =>
+    `<polyline points="${ser.map((v, i) => `${x(i)},${y(v)}`).join(" ")}" fill="none" stroke="${COLORS[k % 3]}" stroke-width="2"/>` +
+    ser.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="2.5" fill="${COLORS[k % 3]}"><title>${esc(assets[k].name)} #${i} ${v.toFixed(2)}</title></circle>`).join("")).join("") +
+    `<text x="24" y="16" fill="#8b949e" font-size="11">${max.toFixed(1)}</text>` +
+    `<text x="24" y="174" fill="#8b949e" font-size="11">${min.toFixed(1)}</text>`;
+  $("legend").innerHTML = "Prices indexed to 100 at the first commitment: " +
+    assets.map((a, k) => `<span style="color:${COLORS[k % 3]}">${esc(a.name)}</span>`).join(" · ");
 }
 
 async function load(registry, trader) {
@@ -52,7 +57,7 @@ async function load(registry, trader) {
           ${Number(c.rmin_bps) > -10000 ? `<div>≥ ${fmtPct(c.rmin_bps)}<small>return</small></div>` : ""}
           <div>≤ ${fmtPct(c.ddmax_bps)}<small>max drawdown</small></div>
           ${Number(c.sharpe_x100) > 0 ? `<div>≥ ${(Number(c.sharpe_x100) / 100).toFixed(2)}<small>Sharpe per period</small></div>` : ""}
-          <div>${fmtUsd(c.capital)}<small>capital (exposure never above it)</small></div>
+          <div>${fmtUsd(c.capital)}<small>capital (gross exposure never above it)</small></div>
         </div>
         <div class="muted">Commitments #${c.from} to #${c.to} · verified ${fmtTime(c.verified_at)} UTC
         ${tx ? " · transaction " + link(`tx/${tx}`, short(tx)) : ""}</div>
@@ -60,9 +65,9 @@ async function load(registry, trader) {
     }));
     $("claims").innerHTML = claimsHtml.join("") || `<p class="muted">No verified claim yet.</p>`;
 
-    drawChart(p.commits);
+    drawChart(p.commits, p.assets);
     $("commits").innerHTML = p.commits.map((c, i) =>
-      `<tr><td>${i}</td><td>${fmtTime(c.price_time)}</td><td>${fmtPrice(c.price)}</td><td class="muted">hidden</td>
+      `<tr><td>${i}</td><td>${fmtTime(c.price_time)}</td><td>${c.prices.map((v, k) => `${esc(p.assets[k].name)} ${fmtPrice(v)}`).join(" · ")}</td><td class="muted">hidden</td>
        <td class="mono" title="${esc(c.commitment)}">${short(c.commitment.toString())}</td></tr>`).join("");
 
     $("status").innerHTML = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet.`;

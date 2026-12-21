@@ -34,9 +34,10 @@
 
     <h2>Committed history</h2>
     <p class="muted">Each period the trader commits Poseidon(position, salt) and the contract records the oracle price. Positions are never revealed.</p>
-    <svg id="chart" viewBox="0 0 640 180" preserveAspectRatio="none" role="img" aria-label="Committed prices"></svg>
+    <p id="legend" class="muted"></p>
+    <svg id="chart" viewBox="0 0 640 180" preserveAspectRatio="none" role="img" aria-label="Committed prices, indexed to 100"></svg>
     <table>
-      <thead><tr><th>#</th><th>Time (UTC)</th><th>Price</th><th>Position</th><th>Commitment</th></tr></thead>
+      <thead><tr id="thead"><th>#</th><th>Time (UTC)</th><th>Prices per lot</th><th>Positions</th><th>Commitment</th></tr></thead>
       <tbody id="commits"></tbody>
     </table>
   </section>
@@ -44,9 +45,9 @@
   <section class="how">
     <h2>How it works</h2>
     <ol>
-      <li><b>Commit in real time.</b> The trader sends a hash of each position to the registry contract, once per period. The past cannot be edited.</li>
-      <li><b>Prices anchored on-chain.</b> The contract reads the price from an oracle (SEP-40 interface) and chains it with the commitment in a Poseidon accumulator.</li>
-      <li><b>Prove, don't show.</b> A Groth16 circuit recomputes the chain, the PnL, the equity peak and the drawdown from the secret positions. The registry verifies the proof with Stellar's native BN254 functions and records the claim.</li>
+      <li><b>Commit in real time.</b> The trader sends a hash of their XLM, BTC and ETH positions to the registry contract, once per period. The past cannot be edited.</li>
+      <li><b>Prices anchored on-chain.</b> The contract reads the three prices from an oracle (SEP-40 interface) and chains them with the commitment in a Poseidon accumulator that starts from the trader's own address.</li>
+      <li><b>Prove, don't show.</b> A Groth16 circuit recomputes the chain, the portfolio PnL, the equity peak, the drawdown and the Sharpe ratio from the secret positions. The registry verifies the proof with Stellar's native BN254 functions and records the claim.</li>
     </ol>
     <p class="muted">Testnet demo: prices come from a demo oracle set by its admin, and positions are declared, not broker-executed trades.</p>
   </section>

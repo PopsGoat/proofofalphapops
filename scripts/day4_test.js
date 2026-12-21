@@ -36,9 +36,9 @@ async function accepts(input) {
     const start = h.initialAcc(address);
     let a = start;
     const hist = stps.map((x, t) => {
-      const c = h.commitment(x.position, x.salt);
+      const c = h.commitment(x.positions, x.salt);
       a = h.nextAcc(a, c, prices[t]);
-      return { commitment: c.toString(), price: prices[t].toString(), acc: a.toString() };
+      return { commitment: c.toString(), prices: prices[t].map(String), acc: a.toString() };
     });
     return { start, end: a, hist };
   };
@@ -65,24 +65,28 @@ async function accepts(input) {
   // 3. Drawdown sous-estime d'un point de base
   await check("drawdown sous-estime de 0,01 %", circuitInput({ ...base, ddmaxBps: claim.ddmaxBps - 1n }), false);
   // 4. Position modifiee apres coup (le hash ne correspond plus)
-  const edited = steps.map((x, i) => (i === 2 ? { ...x, position: 300 } : x));
-  await check("position de la periode 2 modifiee apres coup", circuitInput({ ...base, steps: edited }), false);
+  const edited = steps.map((x, i) => (i === 2 ? { ...x, positions: [x.positions[0], -x.positions[1], x.positions[2]] } : x));
+  await check("position BTC de la periode 2 modifiee apres coup", circuitInput({ ...base, steps: edited }), false);
   // 5. Prix invente
-  const fakePrices = prices.map((p, i) => (i === 7 ? 1340000n : p));
-  await check("prix de la periode 7 invente", circuitInput({ ...base, prices: fakePrices }), false);
+  const fakePrices = prices.map((p, i) => (i === 7 ? [p[0], p[1], p[2] + 50000n] : p));
+  await check("prix ETH de la periode 7 invente", circuitInput({ ...base, prices: fakePrices }), false);
   // 6. Mauvais point de depart de la fenetre
   await check("mauvais accumulateur de depart", circuitInput({ ...base, accStart: 1n }), false);
   // 7. Levier depasse : capital trop petit pour les positions
   const small = 1_000_000_000n;
-  await check("exposition superieure au capital declare", circuitInput({ ...base, capital: small, rminBps: 0n, ddmaxBps: 10000n }), false);
+  await check("exposition brute superieure au capital declare", circuitInput({ ...base, capital: small, rminBps: 0n, ddmaxBps: 10000n }), false);
   // 8. Drawdown declare au-dela de 100 %
   await check("drawdown declare au-dela de 100 %", circuitInput({ ...base, ddmaxBps: 10001n }), false);
 
+  // 8b. Valeur absolue d'exposition sous-declaree par le prouveur pour passer le plafond
+  const cheatAbs = circuitInput({ ...base, capital: small, rminBps: 0n, ddmaxBps: 10000n });
+  cheatAbs.absExpo = cheatAbs.absExpo.map((row) => row.map(() => "0"));
+  await check("exposition sous-declaree (valeurs absolues a 0)", cheatAbs, false);
   // 9. Sharpe exagere de 0,01
   await check("Sharpe exagere de 0,01", circuitInput({ ...base, sharpeX100: claim.sharpeX100 + 1n }), false);
 
   // Historique perdant : memes periodes, positions inversees
-  const losing = steps.map((x) => ({ ...x, position: -x.position }));
+  const losing = steps.map((x) => ({ ...x, positions: x.positions.map((p) => -p) }));
   const accL = chain(TRADER_A, losing).end;
   const sl = stats(losing, prices, capital);
   console.log(`Historique perdant : rendement ${Number(sl.retBps) / 100} %, drawdown max ${Number(sl.maxDdBps) / 100} %`);

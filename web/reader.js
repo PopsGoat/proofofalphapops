@@ -35,13 +35,17 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET } = {}) 
     const t = await call(registry, "trader", [addr], trader);
     if (!t) return null;
     const epochSecs = Number(await call(registry, "epoch_secs", [], trader));
+    const assets = (await call(registry, "assets", [], trader)).map((a) => ({
+      name: Array.isArray(a.asset) ? String(a.asset[1]) : String(a.asset),
+      shift: Number(a.shift),
+    }));
     const commits = await Promise.all(
       Array.from({ length: t.count }, (_, i) => call(registry, "get_commit", [addr, u32(i)], trader)));
     const claims = await Promise.all(
       Array.from({ length: t.claims }, (_, i) => call(registry, "get_claim", [addr, u32(i)], trader)));
     // La chaine du trader doit partir de son propre identifiant (protection contre le rejeu)
     const seedOk = BigInt(t.trader_id) === (await traderId(trader));
-    return { trader: t, epochSecs, commits, claims, seedOk };
+    return { trader: t, epochSecs, assets, commits, claims, seedOk };
   }
 
   // Hash de la transaction d'une declaration, retrouve par son evenement au ledger enregistre

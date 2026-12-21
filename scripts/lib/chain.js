@@ -4,7 +4,10 @@ const { buildPoseidon } = require("circomlibjs");
 const crypto = require("crypto");
 const { Address } = require("@stellar/stellar-sdk");
 
-// Positions signees dans [-32768, 32767], encodees en [0, 65535] (meme plage que le circuit du jour 1).
+// Portefeuille de K = 3 actifs (ordre du registre : XLM, BTC, ETH).
+const ASSETS = 3;
+
+// Positions signees dans [-32768, 32767] lots, encodees en [0, 65535].
 const OFFSET = 32768n;
 
 function encodePosition(position) {
@@ -32,11 +35,19 @@ async function hasher() {
   const F = poseidon.F;
   const H = (xs) => F.toObject(poseidon(xs.map((x) => BigInt(x))));
   return {
-    commitment: (position, salt) => H([encodePosition(position), salt]),
-    nextAcc: (acc, commitment, price) => H([acc, commitment, price]),
+    // c = Poseidon(u_1, ..., u_K, sel) ; positions : tableau de K positions
+    commitment: (positions, salt) => {
+      if (!Array.isArray(positions) || positions.length !== ASSETS) throw new Error(`il faut ${ASSETS} positions`);
+      return H([...positions.map(encodePosition), salt]);
+    },
+    // acc' = Poseidon(acc, c, prix_1, ..., prix_K) ; prix d'un lot de chaque actif
+    nextAcc: (acc, commitment, prices) => {
+      if (!Array.isArray(prices) || prices.length !== ASSETS) throw new Error(`il faut ${ASSETS} prix`);
+      return H([acc, commitment, ...prices]);
+    },
     // Accumulateur initial du trader : acc_0 = Poseidon(trader_id)
     initialAcc: (address) => H([traderId(address)]),
   };
 }
 
-module.exports = { OFFSET, encodePosition, randomSalt, traderId, hasher };
+module.exports = { ASSETS, OFFSET, encodePosition, randomSalt, traderId, hasher };

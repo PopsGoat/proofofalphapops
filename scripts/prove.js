@@ -59,7 +59,7 @@ const g2 = (p) => be32(p[0][1]) + be32(p[0][0]) + be32(p[1][1]) + be32(p[1][0]);
   onchain.forEach((c, i) => {
     if (String(c.commitment) !== String(secret[i].commitment)) throw new Error(`engagement ${from + i} : le fichier secret ne correspond pas au registre`);
   });
-  const prices = onchain.map((c) => BigInt(c.price));
+  const prices = onchain.map((c) => c.prices.map(BigInt)); // prix par lot des 3 actifs
   const h = await hasher();
   let accStart;
   if (from === 0) {

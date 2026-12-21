@@ -6,7 +6,7 @@
 //! a la main, ce qui rend la demo rejouable par les juges. Pour passer a
 //! Reflector, il suffit de deployer le registre avec l'adresse de Reflector.
 
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Symbol};
+use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Symbol, Vec};
 
 /// Actif cote SEP-40.
 #[contracttype]
@@ -50,6 +50,20 @@ impl DemoOracle {
         }
         let data = PriceData { price, timestamp: env.ledger().timestamp() };
         env.storage().instance().set(&DataKey::Price(asset), &data);
+        env.storage().instance().extend_ttl(100_000, 500_000);
+    }
+
+    /// Fixe plusieurs prix en une transaction (admin seulement).
+    pub fn set_prices(env: Env, prices: Vec<(Asset, i128)>) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        let now = env.ledger().timestamp();
+        for (asset, price) in prices.iter() {
+            if price <= 0 {
+                panic!("prix invalide");
+            }
+            env.storage().instance().set(&DataKey::Price(asset), &PriceData { price, timestamp: now });
+        }
         env.storage().instance().extend_ttl(100_000, 500_000);
     }
 

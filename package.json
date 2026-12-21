@@ -8,7 +8,6 @@
     "day1": "bash scripts/day1.sh",
     "day2": "bash scripts/day2_deploy.sh",
     "convert": "node scripts/to_soroban.js build fixtures",
-    "day3": "bash scripts/day3_deploy.sh",
     "vectors": "node scripts/make_vectors.js",
     "day4": "bash scripts/day4.sh",
     "demo": "bash scripts/demo.sh",

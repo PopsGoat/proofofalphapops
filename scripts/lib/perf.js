@@ -1,6 +1,6 @@
 // Calcul hors chaine de la performance et construction de l'entree du circuit.
-// Meme arithmetique entiere que circuits/performance.circom.
-const { OFFSET, encodePosition } = require("./chain");
+// Meme arithmetique entiere que circuits/performance.circom (portefeuille de K actifs).
+const { OFFSET, ASSETS, encodePosition } = require("./chain");
 
 const N = 16;
 const LEV = 1n;
@@ -21,15 +21,16 @@ function sharpeOk(S, Q, M, k) {
   return S * S * (10000n + k * k) >= k * k * M * Q;
 }
 
-// steps : [{ position, salt }], prices : [BigInt], capital : BigInt
+const abs = (x) => (x < 0n ? -x : x);
+
+// steps : [{ positions: [K], salt }], prices : [[K BigInt]], capital : BigInt
 function stats(steps, prices, capital) {
-  let eq = capital, pic = capital, maxDdBps = 0n, maxExpo = 0n, S = 0n, Q = 0n;
+  let eq = capital, pic = capital, maxDdBps = 0n, maxGross = 0n, S = 0n, Q = 0n;
   for (let t = 0; t < steps.length; t++) {
-    const expo = BigInt(steps[t].position) * prices[t];
-    const a = expo < 0n ? -expo : expo;
-    if (a > maxExpo) maxExpo = a;
+    const gross = steps[t].positions.reduce((g, pos, k) => g + abs(BigInt(pos) * prices[t][k]), 0n);
+    if (gross > maxGross) maxGross = gross;
     if (t > 0) {
-      const pnl = BigInt(steps[t - 1].position) * (prices[t] - prices[t - 1]);
+      const pnl = steps[t - 1].positions.reduce((s, pos, k) => s + BigInt(pos) * (prices[t][k] - prices[t - 1][k]), 0n);
       S += pnl;
       Q += pnl * pnl;
       eq += pnl;
@@ -52,7 +53,7 @@ function stats(steps, prices, capital) {
     if (sharpeX100 > MAX_SHARPE_X100) sharpeX100 = MAX_SHARPE_X100;
     while (sharpeX100 > 0n && !sharpeOk(S, Q, M, sharpeX100)) sharpeX100--;
   }
-  return { finalEquity: eq, retBps, maxDdBps, sharpeX100, levOk: maxExpo <= LEV * capital };
+  return { finalEquity: eq, retBps, maxDdBps, sharpeX100, maxGross, levOk: maxGross <= LEV * capital };
 }
 
 function circuitInput({ steps, prices, accStart, accEnd, capital, rminBps, ddmaxBps, sharpeX100 = 0n }) {
@@ -60,9 +61,10 @@ function circuitInput({ steps, prices, accStart, accEnd, capital, rminBps, ddmax
   const rfloor = 10000n + BigInt(rminBps);
   if (rfloor < 0n) throw new Error("rendement minimum < -100 %");
   return {
-    u: steps.map((s) => encodePosition(s.position).toString()),
+    u: steps.map((s) => s.positions.map((p) => encodePosition(p).toString())),
     salt: steps.map((s) => String(s.salt)),
-    price: prices.map(String),
+    price: prices.map((row) => row.map(String)),
+    absExpo: steps.map((s, t) => s.positions.map((p, k) => abs(BigInt(p) * prices[t][k]).toString())),
     acc_start: String(accStart),
     acc_end: String(accEnd),
     capital: String(capital),
@@ -72,4 +74,4 @@ function circuitInput({ steps, prices, accStart, accEnd, capital, rminBps, ddmax
   };
 }
 
-module.exports = { N, LEV, OFFSET, MAX_SHARPE_X100, stats, circuitInput };
+module.exports = { N, ASSETS, LEV, OFFSET, MAX_SHARPE_X100, stats, circuitInput };

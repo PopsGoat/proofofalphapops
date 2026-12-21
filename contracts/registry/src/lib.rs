@@ -1,11 +1,13 @@
 #![no_std]
-//! ProofOfAlpha - jour 3 : registre des engagements.
+//! ProofOfAlpha - registre des engagements, portefeuille de 3 actifs.
 //!
-//! Chaque trader inscrit envoie, une fois par periode, l'engagement de sa
-//! position c_t = Poseidon(position_t, sel_t), calcule hors chaine. Le contrat :
+//! Chaque trader inscrit envoie, une fois par periode, l'engagement de ses
+//! positions c_t = Poseidon(position1_t, position2_t, position3_t, sel_t), calcule
+//! hors chaine. Le contrat :
 //!   1. refuse plus d'un engagement par periode et tout retour en arriere ;
-//!   2. lit lui-meme le prix chez l'oracle (interface SEP-40, comme Reflector) ;
-//!   3. met a jour l'accumulateur acc_t = Poseidon(acc_{t-1}, c_t, prix_t).
+//!   2. lit lui-meme les 3 prix chez l'oracle (interface SEP-40, comme Reflector)
+//!      et les ramene au prix d'un lot (prix brut / 10^shift, propre a chaque actif) ;
+//!   3. met a jour l'accumulateur acc_t = Poseidon(acc_{t-1}, c_t, prix1_t, prix2_t, prix3_t).
 //! L'historique ne peut donc plus etre reecrit, et le trader ne choisit pas ses prix.
 //!
 //! La chaine de chaque trader part de acc_0 = Poseidon(trader_id), avec
@@ -71,6 +73,20 @@ pub trait Verifier {
 
 /// Nombre d'engagements couverts par une preuve (parametre N du circuit).
 pub const WINDOW: u32 = 16;
+/// Nombre d'actifs du portefeuille (parametre K du circuit).
+pub const ASSETS: u32 = 3;
+/// Borne des prix par lot acceptee par le circuit (2^48).
+const MAX_LOT_PRICE: i128 = 1 << 48;
+
+/// Un actif suivi et sa taille de lot : prix d'un lot = prix SEP-40 / 10^shift.
+/// Avec Reflector (14 decimales) : XLM shift 7 (1 XLM, 7 decimales), BTC shift 11
+/// (0,0001 BTC), ETH shift 10 (0,001 ETH). Avec l'oracle de demo (7 decimales) : shift 0.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AssetConfig {
+    pub asset: Asset,
+    pub shift: u32,
+}
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -93,6 +109,8 @@ pub enum Error {
     BadThresholds = 8,
     /// La preuve ne correspond pas aux engagements et a la declaration.
     InvalidProof = 9,
+    /// Prix par lot nul ou superieur a 2^48 : revoir le shift de l'actif.
+    PriceOutOfRange = 10,
 }
 
 /// Etat public d'un trader.
@@ -135,13 +153,15 @@ pub struct Claim {
     pub ledger: u32,
 }
 
-/// Un engagement enregistre, avec le prix lu par le contrat.
+/// Un engagement enregistre, avec les prix par lot lus par le contrat.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Commit {
     pub epoch: u64,
     pub commitment: U256,
-    pub price: i128,
+    /// Prix d'un lot de chaque actif, dans l'ordre de `assets()`.
+    pub prices: Vec<i128>,
+    /// Date du plus ancien des prix utilises.
     pub price_time: u64,
     /// Accumulateur apres cet engagement.
     pub acc: U256,
@@ -150,7 +170,7 @@ pub struct Commit {
 #[contracttype]
 enum DataKey {
     Oracle,
-    Asset,
+    Assets,
     EpochSecs,
     Trader(Address),
     Commit(Address, u32),
@@ -185,7 +205,7 @@ pub struct Committed {
     pub index: u32,
     pub epoch: u64,
     pub commitment: U256,
-    pub price: i128,
+    pub prices: Vec<i128>,
     pub acc: U256,
 }
 
@@ -222,13 +242,21 @@ impl Registry {
     /// Le prix de l'oracle doit dater de moins d'une periode : choisir epoch_secs >= 2 x la
     /// frequence de mise a jour de l'oracle (600 s avec Reflector, qui publie toutes les 300 s).
     /// `verifier` : contrat groth16-verifier deploye avec la cle du circuit de performance.
-    pub fn __constructor(env: Env, oracle: Address, asset: Asset, epoch_secs: u64, verifier: Address) {
+    pub fn __constructor(env: Env, oracle: Address, assets: Vec<AssetConfig>, epoch_secs: u64, verifier: Address) {
         if epoch_secs == 0 {
             panic!("periode nulle");
         }
+        if assets.len() != ASSETS {
+            panic!("il faut exactement 3 actifs");
+        }
+        for a in assets.iter() {
+            if a.shift > 30 {
+                panic!("shift trop grand");
+            }
+        }
         let st = env.storage().instance();
         st.set(&DataKey::Oracle, &oracle);
-        st.set(&DataKey::Asset, &asset);
+        st.set(&DataKey::Assets, &assets);
         st.set(&DataKey::EpochSecs, &epoch_secs);
         st.set(&DataKey::Verifier, &verifier);
     }
@@ -275,30 +303,39 @@ impl Registry {
             return Err(Error::EpochAlreadyCommitted);
         }
 
-        // Le prix est lu par le contrat, pas fourni par le trader.
-        let oracle: Address = st.get(&DataKey::Oracle).unwrap();
-        let asset: Asset = st.get(&DataKey::Asset).unwrap();
-        let p = OracleClient::new(&env, &oracle).lastprice(&asset).ok_or(Error::NoPrice)?;
-        if p.price <= 0 {
-            return Err(Error::NoPrice);
+        // Les prix sont lus par le contrat, pas fournis par le trader.
+        let oracle_id: Address = st.get(&DataKey::Oracle).unwrap();
+        let assets: Vec<AssetConfig> = st.get(&DataKey::Assets).unwrap();
+        let oracle = OracleClient::new(&env, &oracle_id);
+        let mut prices: Vec<i128> = Vec::new(&env);
+        let mut inputs = vec![&env, t.acc.clone(), commitment.clone()];
+        let mut oldest = u64::MAX;
+        for a in assets.iter() {
+            let p = oracle.lastprice(&a.asset).ok_or(Error::NoPrice)?;
+            if p.price <= 0 {
+                return Err(Error::NoPrice);
+            }
+            // Tolerance d'une periode. Regler epoch_secs a au moins deux fois la frequence
+            // de l'oracle (Reflector publie toutes les 5 minutes : periode de 10 minutes).
+            if p.timestamp + epoch_secs < now {
+                return Err(Error::StalePrice);
+            }
+            let lot = p.price / 10i128.pow(a.shift);
+            if lot <= 0 || lot >= MAX_LOT_PRICE {
+                return Err(Error::PriceOutOfRange);
+            }
+            prices.push_back(lot);
+            inputs.push_back(U256::from_u128(&env, lot as u128));
+            oldest = oldest.min(p.timestamp);
         }
-        // Tolerance d'une periode. Regler epoch_secs a au moins deux fois la frequence
-        // de l'oracle (Reflector publie toutes les 5 minutes : periode de 10 minutes).
-        if p.timestamp + epoch_secs < now {
-            return Err(Error::StalePrice);
-        }
-        let price_u = U256::from_u128(&env, p.price as u128);
 
-        let acc = poseidon_hash::<4, Bn254Fr>(
-            &env,
-            &vec![&env, t.acc.clone(), commitment.clone(), price_u],
-        );
+        let acc = poseidon_hash::<6, Bn254Fr>(&env, &inputs);
 
         let c = Commit {
             epoch,
             commitment: commitment.clone(),
-            price: p.price,
-            price_time: p.timestamp,
+            prices: prices.clone(),
+            price_time: oldest,
             acc: acc.clone(),
         };
         let ckey = DataKey::Commit(trader.clone(), t.count);
@@ -310,7 +347,7 @@ impl Registry {
             index: t.count,
             epoch,
             commitment,
-            price: p.price,
+            prices,
             acc: acc.clone(),
         }
         .publish(&env);
@@ -419,6 +456,10 @@ impl Registry {
 
     pub fn epoch_secs(env: Env) -> u64 {
         env.storage().instance().get(&DataKey::EpochSecs).unwrap()
+    }
+
+    pub fn assets(env: Env) -> Vec<AssetConfig> {
+        env.storage().instance().get(&DataKey::Assets).unwrap()
     }
 
     pub fn oracle(env: Env) -> Address {

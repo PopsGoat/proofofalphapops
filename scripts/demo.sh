@@ -2,8 +2,8 @@
 # ProofOfAlpha - demo complete en une commande, sur le testnet Stellar (jour 6).
 #
 #   1. deploie l'oracle de demo, le verificateur (cle du circuit de performance) et le registre ;
-#   2. inscrit un trader, qui engage une position secrete a chaque periode pendant 16 periodes,
-#      pendant que l'oracle publie les prix ;
+#   2. inscrit un trader, qui engage ses positions secretes sur 3 actifs (XLM, BTC, ETH) a chaque
+#      periode pendant 16 periodes, pendant que l'oracle publie les prix ;
 #   3. le trader calcule sa performance, genere une preuve ZK et la fait verifier par le registre ;
 #   4. une declaration exageree de 0,01 % est refusee (simulation) ;
 #   5. un copieur qui a recopie en temps reel les memes engagements ne peut pas rejouer la preuve.
@@ -51,6 +51,14 @@ fi
 COPY_ADDR=$(stellar keys address "$COPIER")
 echo "Copieur : $COPY_ADDR"
 
+# Portefeuille de 3 actifs. L'oracle de demo publie directement le prix d'un lot a 7 decimales
+# (1 XLM, 0,0001 BTC, 0,001 ETH), donc shift = 0 pour chaque actif.
+ASSETS_JSON='[{"asset":{"Other":"XLM"},"shift":0},{"asset":{"Other":"BTC"},"shift":0},{"asset":{"Other":"ETH"},"shift":0}]'
+prices_json() { # "x,b,e" -> argument JSON de set_prices
+  local IFS=,; read -r x b e <<< "$1"
+  printf '[[{"Other":"XLM"},"%s"],[{"Other":"BTC"},"%s"],[{"Other":"ETH"},"%s"]]' "$x" "$b" "$e"
+}
+
 echo "== 3. Deploiement des contrats"
 ORACLE=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/demo_oracle.wasm \
   --source-account "$KEY" --network "$NETWORK" -- --admin "$ADDR" --decimals 7)
@@ -60,7 +68,7 @@ VERIFIER=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/releas
 echo "Verificateur : $VERIFIER"
 REGISTRY=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/registry.wasm \
   --source-account "$KEY" --network "$NETWORK" -- \
-  --oracle "$ORACLE" --asset '{"Other":"XLM"}' --epoch_secs "$EPOCH_SECS" --verifier "$VERIFIER")
+  --oracle "$ORACLE" --assets "$ASSETS_JSON" --epoch_secs "$EPOCH_SECS" --verifier "$VERIFIER")
 echo "Registre : $REGISTRY"
 
 echo "== 4. Inscription du trader et du copieur"
@@ -68,7 +76,7 @@ run "$TMP" inv "$REGISTRY" --send=yes -- register --trader "$ADDR" > /dev/null
 REG_TX=$(txhash "$TMP")
 run "$TMP" stellar contract invoke --id "$REGISTRY" --source-account "$COPIER" --network "$NETWORK" --send=yes -- register --trader "$COPY_ADDR" > /dev/null
 
-# commit_as <cle> <adresse> <engagement> <prix> : reessaie si la periode n'a pas change (#3)
+# commit_as <cle> <adresse> <engagement> <prix x,b,e> : reessaie si la periode n'a pas change (#3)
 # ou si le prix est devenu trop ancien (#6, l'oracle le republie alors).
 commit_as() {
   local key="$1" addr="$2" c="$3" price="$4"
@@ -77,7 +85,7 @@ commit_as() {
          --send=yes -- commit --trader "$addr" --commitment "$c"; then return 0; fi
     if grep -q 'Contract, #3' "$TMP"; then sleep 3
     elif grep -q 'Contract, #6' "$TMP"; then
-      run "$TMP" inv "$ORACLE" --send=yes -- set_price --asset '{"Other":"XLM"}' --price "$price" > /dev/null
+      run "$TMP" inv "$ORACLE" --send=yes -- set_prices --prices "$(prices_json "$price")" > /dev/null
     else cat "$TMP"; return 1; fi
   done
   cat "$TMP"; return 1
@@ -90,12 +98,12 @@ POSITIONS=($(node -p 'require("./scripts/lib/demo_history").POSITIONS.join(" ")'
 COMMIT_TXS=()
 for i in $(seq 0 15); do
   T0=$(date +%s)
-  run "$TMP" inv "$ORACLE" --send=yes -- set_price --asset '{"Other":"XLM"}' --price "${PRICES[$i]}" > /dev/null
+  run "$TMP" inv "$ORACLE" --send=yes -- set_prices --prices "$(prices_json "${PRICES[$i]}")" > /dev/null
   C=$(node scripts/trader.js commit "${POSITIONS[$i]}" "$SECRET")
   commit_as "$KEY" "$ADDR" "$C" "${PRICES[$i]}" || exit 1
   COMMIT_TXS+=("$(txhash "$TMP")")
   commit_as "$COPIER" "$COPY_ADDR" "$C" "${PRICES[$i]}" || exit 1
-  printf "  periode %2d : prix %s, engagement %s...\n" "$i" "${PRICES[$i]}" "${C:0:16}"
+  printf "  periode %2d : prix XLM,BTC,ETH %s, engagement %s...\n" "$i" "${PRICES[$i]}" "${C:0:16}"
   if [ "$i" -lt 15 ]; then
     WAIT=$(( EPOCH_SECS + 1 - ($(date +%s) - T0) )); [ "$WAIT" -gt 0 ] && sleep "$WAIT"
   fi
