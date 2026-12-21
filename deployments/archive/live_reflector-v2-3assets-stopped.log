@@ -1,0 +1,27 @@
+[03:13:36] Trader : GBYIUATSFCBIW3V5CGCEIJ2NWXHNPWCWJHLTR2E23MRHMVRWUENVESXO
+ℹ️  Uploading contract WASM…
+ℹ️  Skipping install because wasm already installed
+ℹ️  Deploying contract using wasm hash 95cddb175fb18b4e95dac4348fc882125068f06a383ce907b092a802c6b14cf9
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: ce9ef2a7dba23d947963d5eec5b9950742a14ea564de3cf00fdef875109fffdb
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/ce9ef2a7dba23d947963d5eec5b9950742a14ea564de3cf00fdef875109fffdb
+🔗 https://lab.stellar.org/r/testnet/contract/CDDPPNOCWGULJDOC5ELPMF2NZFKXFSI4DR36WJBAXQYGH45KB32SYAHL
+✅ Deployed!
+ℹ️  Uploading contract WASM…
+ℹ️  Skipping install because wasm already installed
+ℹ️  Deploying contract using wasm hash 6698dbf3e10a6dd09a1f121c9fda9c06cc7fe9dfbf05fbad797e41a7a9e73743
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 90621a2df4524723cb007a9abd6f215e5367a13305db95f84e86bfe8a9db5191
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/90621a2df4524723cb007a9abd6f215e5367a13305db95f84e86bfe8a9db5191
+🔗 https://lab.stellar.org/r/testnet/contract/CASEBSHV77RVRJBFNHODMSY5SFZCOVUCPXW2K2BAOIPRRVVZDUGKIUCD
+✅ Deployed!
+[03:13:48] Verificateur : CDDPPNOCWGULJDOC5ELPMF2NZFKXFSI4DR36WJBAXQYGH45KB32SYAHL
+[03:13:48] Registre branche sur Reflector : CASEBSHV77RVRJBFNHODMSY5SFZCOVUCPXW2K2BAOIPRRVVZDUGKIUCD
+[03:13:59] periode 0 : engagement des 3 positions secretes envoye (da94df1cb44b42e5d2bae0c4172a0d421d759ee3ae134b0fbac8b07cfa77d2b1)
+[03:24:02] periode 1 : engagement des 3 positions secretes envoye (419a97e0019691cc7a054a92d2f4c18d41054ca5990f75b017b33443020df5ea)
+[03:34:08] periode 2 : engagement des 3 positions secretes envoye (ac91e4c9ad325feb6326fb40da63bda1c1650d008c06b2c0692860fdcce0eb9f)
+[03:44:12] periode 3 : engagement des 3 positions secretes envoye (c663f2cf18357706501bc5395d7cba6b9ede03aba0a878a0e2fb8e98945dac70)

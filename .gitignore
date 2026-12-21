@@ -10,3 +10,5 @@ test_snapshots/
 # Cle de preuve et circuit compile du jour 4, publies pour que la demo tourne sans circom
 !artifacts/
 !artifacts/*.zkey
+bots/pids/
+logs/*.out

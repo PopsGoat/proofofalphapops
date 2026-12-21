@@ -176,6 +176,9 @@ enum DataKey {
     Commit(Address, u32),
     Verifier,
     Claim(Address, u32),
+    /// Annuaire des traders inscrits (pour la page de classement).
+    TraderCount,
+    TraderAt(u32),
 }
 
 #[contractevent(topics = ["registered"])]
@@ -281,6 +284,11 @@ impl Registry {
         };
         env.storage().persistent().set(&key, &t);
         env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        let n: u32 = env.storage().instance().get(&DataKey::TraderCount).unwrap_or(0);
+        let akey = DataKey::TraderAt(n);
+        env.storage().persistent().set(&akey, &trader);
+        env.storage().persistent().extend_ttl(&akey, TTL_THRESHOLD, TTL_EXTEND);
+        env.storage().instance().set(&DataKey::TraderCount, &(n + 1));
         Self::bump_instance(&env);
         Registered { trader, start: t.start }.publish(&env);
         Ok(t)
@@ -431,6 +439,16 @@ impl Registry {
         Self::bump_instance(&env);
         ClaimVerified { trader, index, from, to, capital, rmin_bps, ddmax_bps, sharpe_x100 }.publish(&env);
         Ok(index)
+    }
+
+    /// Nombre de traders inscrits.
+    pub fn trader_count(env: Env) -> u32 {
+        env.storage().instance().get(&DataKey::TraderCount).unwrap_or(0)
+    }
+
+    /// Adresse du trader inscrit en position `index` (0 = le premier).
+    pub fn trader_at(env: Env, index: u32) -> Option<Address> {
+        env.storage().persistent().get(&DataKey::TraderAt(index))
     }
 
     pub fn get_claim(env: Env, trader: Address, index: u32) -> Option<Claim> {

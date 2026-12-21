@@ -450,3 +450,19 @@ fn taille_de_lot_appliquee_aux_prix_reflector() {
     reg2.register(&trader);
     assert_eq!(reg2.try_commit(&trader, &U256::from_u32(&env, 1)), Err(Ok(Error::PriceOutOfRange)));
 }
+
+#[test]
+fn annuaire_des_traders() {
+    let s = setup();
+    assert_eq!(s.reg.trader_count(), 0);
+    let b = Address::from_str(&s.env, TRADER_B);
+    s.reg.register(&s.trader);
+    s.reg.register(&b);
+    assert_eq!(s.reg.trader_count(), 2);
+    assert_eq!(s.reg.trader_at(&0), Some(s.trader.clone()));
+    assert_eq!(s.reg.trader_at(&1), Some(b));
+    assert_eq!(s.reg.trader_at(&2), None);
+    // Une inscription refusee n'ajoute rien
+    let _ = s.reg.try_register(&s.trader);
+    assert_eq!(s.reg.trader_count(), 2);
+}
