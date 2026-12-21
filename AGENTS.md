@@ -9,7 +9,7 @@ Everything runs on the Stellar **testnet**. No secret is needed: the scripts cre
 - Stellar CLI 30.0.1 (`cargo install --locked stellar-cli@30.0.1`, or the release binary). On Linux it needs `libdbus-1-dev libudev-dev pkg-config`.
 - circom is **not** required: `artifacts/` holds the compiled circuit and proving key.
 
-No environment variable is required. Optional: `STELLAR_ACCOUNT` (identity alias to use, default `proofofalpha-deployer`), `EPOCH_SECS` (period length for the demo, default 10).
+No environment variable is required. Optional: `STELLAR_ACCOUNT` (identity alias to use, default `proofofalpha-deployer`), `COPIER_ACCOUNT` (alias of the copier account, default `proofofalpha-copier`), `EPOCH_SECS` (period length for the demo, default 20).
 
 ## The single demo command
 
@@ -18,26 +18,28 @@ npm install
 npm run demo
 ```
 
-Expected end of output (about 4 minutes):
+Expected end of output (about 6 minutes):
 
 ```
-Declaration n. 0 verifiee : rendement >= 12.38 %, drawdown <= 1.38 %
-...
+Declaration n. 0 verifiee : rendement >= 12.38 %, drawdown <= 1.38 %, Sharpe par periode >= 0.79
+== 8. Test negatif (simulation) : la meme preuve avec un rendement exagere de 0,01 %
+Resultat : Error(Contract, #9)
+== 9. Attaque du copieur (simulation) : memes engagements, memes prix, preuve du trader rejouee
 Resultat : Error(Contract, #9)
 ```
 
-The first line is the claim verified on-chain; the last one is the same proof with an overstated return being rejected. Contract IDs and transaction hashes are written to `deployments/testnet-demo.md` and `deployments/demo.json`.
+The first line is the claim verified on-chain. The two `Error(Contract, #9)` (InvalidProof) are the attacks being rejected: an overstated return, and a copier who mirrored every commitment replaying the proof. The script exits with a non-zero code if either attack is accepted. Contract IDs and transaction hashes are written to `deployments/testnet-demo.md` and `deployments/demo.json`.
 
 ## Other commands
 
 | Command | What it does |
 | --- | --- |
-| `cargo test` | 19 contract tests (verifier 7, registry 12) |
-| `npm run test:circuit` | circuit tests from `artifacts/`: 1 valid proof, 7 rejected cheating attempts |
+| `cargo test` | 21 contract tests (verifier 7, registry 14) |
+| `npm run test:circuit` | circuit tests from `artifacts/`: true claims accepted, cheating attempts and the copier replay rejected |
 | `npm run web` | profile page at http://localhost:8080/web/, reads the testnet directly |
 | `node scripts/web_check.js` | same read as the page, in the terminal |
-| `npm run day4` | rebuild the circuit and redo the trusted setup (needs circom 2.2) |
-| `bash scripts/live_reflector.sh` | 80-minute live session with the Reflector oracle |
+| `npm run day4` | rebuild the circuit and run its tests (needs circom 2.2); the trusted setup is redone only if the circuit changed |
+| `bash scripts/live_reflector.sh` | live session with the Reflector oracle, 16 periods of 10 minutes (about 2 h 40) |
 
 ## Layout
 

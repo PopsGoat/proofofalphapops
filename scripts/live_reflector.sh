@@ -2,8 +2,8 @@
 # ProofOfAlpha - session en conditions reelles sur le testnet, avec l'oracle Reflector.
 # Un registre est deploye avec Reflector (sources CEX/DEX, XLM/USD, 14 decimales, mise a jour
 # toutes les 5 minutes) comme oracle. Un trader suit une strategie simple (momentum : acheteur
-# si le dernier prix a monte, vendeur s'il a baisse) pendant 16 periodes de 5 minutes, puis
-# prouve sa performance reelle, gain ou perte. Duree : environ 80 minutes.
+# si le dernier prix a monte, vendeur s'il a baisse) pendant 16 periodes de 10 minutes, puis
+# prouve sa performance reelle, gain ou perte. Duree : environ 2 h 40.
 # Testnet uniquement.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 NETWORK=testnet
 KEY="${STELLAR_ACCOUNT:-proofofalpha-live}"
 REFLECTOR="${REFLECTOR:-CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63}"  # Reflector testnet, CEX & DEX
-EPOCH_SECS=300
+export EPOCH_SECS="${EPOCH_SECS:-600}"   # >= 2 x la frequence de Reflector (300 s) : le prix doit dater de moins d'une periode
 SIZE=1000                    # 1000 XLM par position
 CAPITAL=20000000000000000    # 200 USD a 14 decimales
 SECRET=".trader/live.json"
@@ -83,7 +83,7 @@ node -e '
 const [reg,ver,refl,tr,rt,ct,res]=process.argv.slice(1,8); const commits=process.argv.slice(8);
 let claim=null; try{claim=require("./build/live_claim/claim.json")}catch(e){}
 require("fs").writeFileSync(process.env.OUT, JSON.stringify({network:"testnet",oracle:"Reflector (CEX & DEX)",oracle_id:refl,registry:reg,verifier:ver,trader:tr,
- epoch_secs:300,register_tx:rt,commit_txs:commits,result:res,claim_tx:ct||null,claim,date:new Date().toISOString()},null,2)+"\n")' \
+ epoch_secs:Number(process.env.EPOCH_SECS||600),register_tx:rt,commit_txs:commits,result:res,claim_tx:ct||null,claim,date:new Date().toISOString()},null,2)+"\n")' \
  "$REGISTRY" "$VERIFIER" "$REFLECTOR" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RESULT" "${COMMITS[@]}"
 log "Termine, resume dans $OUT"
 rm -f "$TMP"

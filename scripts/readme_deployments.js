@@ -10,7 +10,9 @@ if (demo) {
   md += `**One-command demo** (\`npm run demo\`, ${demo.date.slice(0, 10)}):\n\n`;
   md += `- Registry: ${c(demo.registry)}\n- Verifier (performance circuit): ${c(demo.verifier)}\n- Demo oracle: ${c(demo.oracle)}\n- Trader: \`${demo.trader}\`\n`;
   md += `- 16 commitments, then **verified claim** (return >= ${pct(demo.claim.rmin_bps)}, max drawdown <= ${pct(demo.claim.ddmax_bps)}, Sharpe per period >= ${(demo.claim.sharpe_x100 / 100).toFixed(2)}, commitments 0 to 15): ${tx(demo.claim_tx)}\n`;
-  md += `- Same proof with the return overstated by 0.01 %: rejected (\`${demo.negative_test}\`, InvalidProof)\n\n`;
+  md += `- Same proof with the return overstated by 0.01 %: rejected (\`${demo.negative_test}\`, InvalidProof)\n`;
+  if (demo.copier) md += `- Copier \`${demo.copier}\` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (\`${demo.copier_test}\`, InvalidProof)\n`;
+  md += "\n";
 }
 const live = fs.existsSync("deployments/live-reflector.json") && require("../deployments/live-reflector.json");
 if (live) {

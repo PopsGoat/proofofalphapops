@@ -5,17 +5,19 @@
 #   2. inscrit un trader, qui engage une position secrete a chaque periode pendant 16 periodes,
 #      pendant que l'oracle publie les prix ;
 #   3. le trader calcule sa performance, genere une preuve ZK et la fait verifier par le registre ;
-#   4. une declaration exageree de 0,01 % est refusee (simulation).
+#   4. une declaration exageree de 0,01 % est refusee (simulation) ;
+#   5. un copieur qui a recopie en temps reel les memes engagements ne peut pas rejouer la preuve.
 #
 # Prerequis : Node 22, Rust + cible wasm32v1-none, Stellar CLI 30.0.1 (circom n'est pas
 # necessaire : le circuit compile et la cle de preuve sont dans artifacts/).
-# Testnet uniquement. Duree : environ 5 minutes (16 periodes de 10 s plus les transactions).
+# Testnet uniquement. Duree : environ 6 minutes (16 periodes de 20 s plus les transactions).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NETWORK=testnet
 KEY="${STELLAR_ACCOUNT:-proofofalpha-deployer}"
-EPOCH_SECS="${EPOCH_SECS:-10}"
+EPOCH_SECS="${EPOCH_SECS:-20}"
+COPIER="${COPIER_ACCOUNT:-proofofalpha-copier}"
 CAPITAL=2000000000          # 200 USD a 7 decimales
 SECRET=".trader/demo.json"  # positions et sels du trader : restent sur la machine
 LOG=deployments/demo_testnet.log
@@ -41,6 +43,13 @@ else
 fi
 ADDR=$(stellar keys address "$KEY")
 echo "Trader : $ADDR"
+if stellar keys address "$COPIER" >/dev/null 2>&1; then
+  stellar keys fund "$COPIER" --network "$NETWORK" > /dev/null 2>&1 || true
+else
+  stellar keys generate "$COPIER" --network "$NETWORK" --fund > /dev/null
+fi
+COPY_ADDR=$(stellar keys address "$COPIER")
+echo "Copieur : $COPY_ADDR"
 
 echo "== 3. Deploiement des contrats"
 ORACLE=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/release/demo_oracle.wasm \
@@ -54,11 +63,28 @@ REGISTRY=$(run "$TMP" stellar contract deploy --wasm target/wasm32v1-none/releas
   --oracle "$ORACLE" --asset '{"Other":"XLM"}' --epoch_secs "$EPOCH_SECS" --verifier "$VERIFIER")
 echo "Registre : $REGISTRY"
 
-echo "== 4. Inscription"
+echo "== 4. Inscription du trader et du copieur"
 run "$TMP" inv "$REGISTRY" --send=yes -- register --trader "$ADDR" > /dev/null
 REG_TX=$(txhash "$TMP")
+run "$TMP" stellar contract invoke --id "$REGISTRY" --source-account "$COPIER" --network "$NETWORK" --send=yes -- register --trader "$COPY_ADDR" > /dev/null
 
-echo "== 5. 16 periodes : l'oracle publie le prix, le trader engage sa position secrete"
+# commit_as <cle> <adresse> <engagement> <prix> : reessaie si la periode n'a pas change (#3)
+# ou si le prix est devenu trop ancien (#6, l'oracle le republie alors).
+commit_as() {
+  local key="$1" addr="$2" c="$3" price="$4"
+  for try in 1 2 3 4 5; do
+    if try_run "$TMP" stellar contract invoke --id "$REGISTRY" --source-account "$key" --network "$NETWORK" \
+         --send=yes -- commit --trader "$addr" --commitment "$c"; then return 0; fi
+    if grep -q 'Contract, #3' "$TMP"; then sleep 3
+    elif grep -q 'Contract, #6' "$TMP"; then
+      run "$TMP" inv "$ORACLE" --send=yes -- set_price --asset '{"Other":"XLM"}' --price "$price" > /dev/null
+    else cat "$TMP"; return 1; fi
+  done
+  cat "$TMP"; return 1
+}
+
+echo "== 5. 16 periodes : l'oracle publie le prix, le trader engage sa position secrete,"
+echo "      le copieur recopie aussitot le meme engagement"
 PRICES=($(node -p 'require("./scripts/lib/demo_history").PRICES.join(" ")'))
 POSITIONS=($(node -p 'require("./scripts/lib/demo_history").POSITIONS.join(" ")'))
 COMMIT_TXS=()
@@ -66,13 +92,9 @@ for i in $(seq 0 15); do
   T0=$(date +%s)
   run "$TMP" inv "$ORACLE" --send=yes -- set_price --asset '{"Other":"XLM"}' --price "${PRICES[$i]}" > /dev/null
   C=$(node scripts/trader.js commit "${POSITIONS[$i]}" "$SECRET")
-  for try in 1 2 3; do
-    if try_run "$TMP" inv "$REGISTRY" --send=yes -- commit --trader "$ADDR" --commitment "$C"; then break; fi
-    grep -q 'Contract, #3' "$TMP" || { cat "$TMP"; exit 1; }   # periode pas encore changee : on attend
-    [ "$try" -eq 3 ] && { cat "$TMP"; exit 1; }
-    sleep 3
-  done
+  commit_as "$KEY" "$ADDR" "$C" "${PRICES[$i]}" || exit 1
   COMMIT_TXS+=("$(txhash "$TMP")")
+  commit_as "$COPIER" "$COPY_ADDR" "$C" "${PRICES[$i]}" || exit 1
   printf "  periode %2d : prix %s, engagement %s...\n" "$i" "${PRICES[$i]}" "${C:0:16}"
   if [ "$i" -lt 15 ]; then
     WAIT=$(( EPOCH_SECS + 1 - ($(date +%s) - T0) )); [ "$WAIT" -gt 0 ] && sleep "$WAIT"
@@ -99,12 +121,18 @@ NEG=$(inv "$REGISTRY" --send=no -- verify_claim --trader "$ADDR" --from 0 --capi
   | grep -oE 'Error\(Contract, #[0-9]+\)' | head -n 1 || true)
 echo "Resultat : ${NEG:-accepte (inattendu)}"
 
+echo "== 9. Attaque du copieur (simulation) : memes engagements, memes prix, preuve du trader rejouee"
+NEG_COPY=$(stellar contract invoke --id "$REGISTRY" --source-account "$COPIER" --network "$NETWORK" --send=no -- \
+  verify_claim --trader "$COPY_ADDR" --from 0 --capital "$CAPITAL" --rmin_bps "$RMIN" --ddmax_bps "$DDMAX" \
+  --sharpe_x100 "$SHARPE" --proof "$(cat build/claim/proof.json)" 2>&1 | grep -oE 'Error\(Contract, #[0-9]+\)' | head -n 1 || true)
+echo "Resultat : ${NEG_COPY:-accepte (inattendu)}"
+
 node -e '
-const [o,v,r,t,rt,ct,rmin,dd,cap,neg,e,sh]=process.argv.slice(1); const commits=process.argv.slice(13);
+const [o,v,r,t,rt,ct,rmin,dd,cap,neg,e,sh,cp,negc]=process.argv.slice(1); const commits=process.argv.slice(15);
 require("fs").writeFileSync("deployments/demo.json", JSON.stringify({network:"testnet",oracle:o,verifier:v,registry:r,trader:t,
  epoch_secs:Number(e),register_tx:rt,commit_txs:commits,claim_tx:ct,claim:{from:0,to:15,rmin_bps:Number(rmin),ddmax_bps:Number(dd),sharpe_x100:Number(sh),capital:cap},
- negative_test:neg||null,date:new Date().toISOString()},null,2)+"\n")' \
- "$ORACLE" "$VERIFIER" "$REGISTRY" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RMIN" "$DDMAX" "$CAPITAL" "$NEG" "$EPOCH_SECS" "$SHARPE" "${COMMIT_TXS[@]}"
+ negative_test:neg||null,copier:cp,copier_test:negc||null,date:new Date().toISOString()},null,2)+"\n")' \
+ "$ORACLE" "$VERIFIER" "$REGISTRY" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RMIN" "$DDMAX" "$CAPITAL" "$NEG" "$EPOCH_SECS" "$SHARPE" "$COPY_ADDR" "$NEG_COPY" "${COMMIT_TXS[@]}"
 
 {
   echo "# Demo testnet (jour 6)"
@@ -119,8 +147,9 @@ require("fs").writeFileSync("deployments/demo.json", JSON.stringify({network:"te
   echo "- 16 engagements : voir \`deployments/demo.json\` (champ commit_txs)"
   echo "- **Declaration verifiee** (rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %, Sharpe par periode >= $(node -p "$SHARPE/100"), engagements 0 a 15) : \`$CLAIM_TX\`"
   echo "- Meme preuve, rendement exagere de 0,01 % (simulation) : \`${NEG:-accepte}\` (#9 = InvalidProof)"
+  echo "- Copieur \`$COPY_ADDR\` : memes 16 engagements aux memes prix, preuve du trader rejouee (simulation) : \`${NEG_COPY:-accepte}\` (#9 = InvalidProof)"
   echo "- Explorateur : https://stellar.expert/explorer/testnet/contract/$REGISTRY"
 } > deployments/testnet-demo.md
 cat deployments/testnet-demo.md
 rm -f "$TMP"
-[ "$NEG" = "Error(Contract, #9)" ]
+[ "$NEG" = "Error(Contract, #9)" ] && [ "$NEG_COPY" = "Error(Contract, #9)" ]

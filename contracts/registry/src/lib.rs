@@ -84,7 +84,7 @@ pub enum Error {
     NonCanonicalCommitment = 4,
     /// L'oracle n'a pas de prix, ou un prix nul ou negatif.
     NoPrice = 5,
-    /// Le prix de l'oracle date de plus de deux periodes.
+    /// Le prix de l'oracle date de plus d'une periode.
     StalePrice = 6,
     /// La fenetre de 16 engagements n'est pas encore complete.
     WindowNotCommitted = 7,
@@ -219,6 +219,8 @@ pub struct Registry;
 #[contractimpl]
 impl Registry {
     /// `epoch_secs` : duree d'une periode en secondes (par exemple 3600 en vrai, 10 en demo).
+    /// Le prix de l'oracle doit dater de moins d'une periode : choisir epoch_secs >= 2 x la
+    /// frequence de mise a jour de l'oracle (600 s avec Reflector, qui publie toutes les 300 s).
     /// `verifier` : contrat groth16-verifier deploye avec la cle du circuit de performance.
     pub fn __constructor(env: Env, oracle: Address, asset: Asset, epoch_secs: u64, verifier: Address) {
         if epoch_secs == 0 {
@@ -280,8 +282,9 @@ impl Registry {
         if p.price <= 0 {
             return Err(Error::NoPrice);
         }
-        // Tolerance de deux periodes : Reflector publie toutes les 5 minutes avec un leger retard.
-        if p.timestamp + 2 * epoch_secs < now {
+        // Tolerance d'une periode. Regler epoch_secs a au moins deux fois la frequence
+        // de l'oracle (Reflector publie toutes les 5 minutes : periode de 10 minutes).
+        if p.timestamp + epoch_secs < now {
             return Err(Error::StalePrice);
         }
         let price_u = U256::from_u128(&env, p.price as u128);
