@@ -37,5 +37,28 @@
     "meanrev",
     "buyhold",
     "random"
+  ],
+  "traders": [
+    {
+      "name": "momentum",
+      "strategy": "momentum",
+      "address": "GBG7BN42CGPD2XCJHKFSG3KPG5ZN3GX425WBZTNPGKFDSUJFTZG6JUO5"
+    },
+    {
+      "name": "meanrev",
+      "strategy": "meanrev",
+      "address": "GD7IQQWUJVZVPYQSNFWQ4WUVOOXBPNHEC6RX3RZXPRJN42BNZNNEYTAI"
+    },
+    {
+      "name": "buyhold",
+      "strategy": "buyhold",
+      "address": "GBHWHMLKCSJTDVYNPEFKYB3WTWY33QXCN7GCDGT5NEM3YY4JHQINXE2T"
+    },
+    {
+      "name": "random",
+      "strategy": "random",
+      "address": "GDUFL4DRARZOBKFZELRPHQET5X4Q6LP7B6PPHTU23266CABFLD72WHLE",
+      "seed": 20261221
+    }
   ]
 }

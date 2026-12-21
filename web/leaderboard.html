@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProofOfAlpha · leaderboard of verified track records</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>ProofOfAlpha leaderboard</h1>
+  <p class="tag">Every trader registered in one registry, ranked by what they proved on-chain. Positions are never revealed: the registry only stores commitments.</p>
+  <p class="muted"><a href="index.html">Profile page</a> · <a href="https://github.com/PopsGoat/proofofalphapops">source on GitHub</a></p>
+</header>
+
+<main>
+  <form id="lookup" class="one">
+    <label>Registry contract <input id="registry" spellcheck="false" required></label>
+    <button type="submit">Load leaderboard</button>
+  </form>
+  <p id="status" class="muted">Reading the Stellar testnet…</p>
+
+  <section id="board" hidden>
+    <table>
+      <thead><tr><th>#</th><th>Trader</th><th>Commitments</th><th>Last verified claim</th><th>Status</th><th>Next commitment (UTC)</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <h2>All verified claims</h2>
+    <table>
+      <thead><tr><th>Trader</th><th>Window</th><th>Return</th><th>Max drawdown</th><th>Sharpe per period</th><th>Transaction</th></tr></thead>
+      <tbody id="claims"></tbody>
+    </table>
+    <p class="muted">Claims are proven over non-overlapping blocks of 16 commitments (10-minute periods with the Reflector oracle). A bot claims the strongest true statement; with a negative return it can only prove a bounded loss or a drawdown. The random bot is there to show that luck does not produce a positive claim: its proofs of a positive return fail.</p>
+  </section>
+</main>
+
+<footer class="muted">Built for Stellar Hacks: Full Orbit · testnet only</footer>
+
+<script src="vendor/stellar-sdk.min.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.4.0/dist/stellar-sdk.min.js'"></script>
+<script src="reader.js"></script>
+<script src="leaderboard.js"></script>
+</body>
+</html>

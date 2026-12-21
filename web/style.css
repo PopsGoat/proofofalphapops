@@ -27,3 +27,9 @@ a { color: var(--accent); }
 .how ol { padding-left: 20px; }
 footer { padding: 32px 20px; font-size: 13px; }
 @media (max-width: 700px) { form, .cards { grid-template-columns: 1fr; } }
+form.one { grid-template-columns: 1fr auto; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); }
+.pill.gain { color: var(--ok); border-color: var(--ok); }
+.pill.loss { color: #f0883e; border-color: #f0883e; }
+.pill.dd { color: var(--accent); border-color: var(--accent); }
+.pill.none { color: var(--muted); }

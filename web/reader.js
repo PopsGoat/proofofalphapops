@@ -64,7 +64,37 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET } = {}) 
     }
   }
 
-  return { call, profile, claimTx, traderId };
+  // Classement : tous les traders inscrits dans le registre (annuaire trader_count / trader_at),
+  // avec leurs engagements et leurs declarations verifiees. Les positions ne sont jamais lues :
+  // le registre ne les connait pas.
+  async function leaderboard(registry, names = {}) {
+    const anyAddr = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+    const n = Number(await call(registry, "trader_count", [], anyAddr));
+    const addrs = await Promise.all(Array.from({ length: n }, (_, i) =>
+      call(registry, "trader_at", [S.nativeToScVal(i, { type: "u32" })], anyAddr)));
+    const rows = await Promise.all(addrs.map(async (a) => {
+      const p = await profile(registry, a);
+      const last = p.commits[p.commits.length - 1];
+      const claims = await Promise.all(p.claims.map(async (c) => ({ ...c, tx: await claimTx(registry, c) })));
+      const lastClaim = claims[claims.length - 1] || null;
+      const nextCommit = Number(p.trader.start) + (p.trader.count ? (Number(p.trader.last_epoch) + 1) : 0) * p.epochSecs;
+      return { address: a, name: names[a] || null, commitments: Number(p.trader.count), lastCommitTime: last ? Number(last.price_time) : null,
+        nextCommit, epochSecs: p.epochSecs, claims, lastClaim, seedOk: p.seedOk, badge: badgeOf(lastClaim) };
+    }));
+    // Ordre : meilleur rendement prouve par la derniere declaration, puis drawdown, puis nombre d'engagements
+    const key = (r) => r.lastClaim ? Number(r.lastClaim.rmin_bps) : -1e9;
+    rows.sort((x, y) => key(y) - key(x) || (x.lastClaim && y.lastClaim ? Number(x.lastClaim.ddmax_bps) - Number(y.lastClaim.ddmax_bps) : 0) || y.commitments - x.commitments);
+    return rows;
+  }
+
+  function badgeOf(c) {
+    if (!c) return { kind: "none", text: "No verified claim yet" };
+    if (Number(c.rmin_bps) > 0) return { kind: "gain", text: "Positive return proven" };
+    if (Number(c.rmin_bps) > -10000) return { kind: "loss", text: "Loss proven (bounded)" };
+    return { kind: "dd", text: "Drawdown-only claim" };
+  }
+
+  return { call, profile, claimTx, traderId, leaderboard, badgeOf };
 }
 
 const api = { RPC_URL, makeReader };

@@ -58,13 +58,23 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 
 **One-command demo** (`npm run demo`, 2026-12-21):
 
-- Registry: [`CD73R7FI37DFCIORJKIPOAN43RC54KW2FXC6CFSRLQSEWY6EMAUCQVQ4`](https://stellar.expert/explorer/testnet/contract/CD73R7FI37DFCIORJKIPOAN43RC54KW2FXC6CFSRLQSEWY6EMAUCQVQ4)
-- Verifier (performance circuit): [`CB2GM6PLL4E2WMH2PETK2KGGJAX6FSDM3RZ2RME6DUTZWJV7YOGW5LPQ`](https://stellar.expert/explorer/testnet/contract/CB2GM6PLL4E2WMH2PETK2KGGJAX6FSDM3RZ2RME6DUTZWJV7YOGW5LPQ)
-- Demo oracle: [`CAXVVWJMHBJ3SVYG6M33IGIG4DDENL5L3FE3OCLFVJPPLOZIL5F63HUB`](https://stellar.expert/explorer/testnet/contract/CAXVVWJMHBJ3SVYG6M33IGIG4DDENL5L3FE3OCLFVJPPLOZIL5F63HUB)
+- Registry: [`CAREXSIYEAATICQNOLVQMXP562G5PZVF2WWLJZU6NDO3TPHZNH3JE4F5`](https://stellar.expert/explorer/testnet/contract/CAREXSIYEAATICQNOLVQMXP562G5PZVF2WWLJZU6NDO3TPHZNH3JE4F5)
+- Verifier (performance circuit): [`CAZGNX5LKU2M4AX5YLJBC7TI2S7UUCBXWTTUM2N6J4OQOGDQIFWXLEXK`](https://stellar.expert/explorer/testnet/contract/CAZGNX5LKU2M4AX5YLJBC7TI2S7UUCBXWTTUM2N6J4OQOGDQIFWXLEXK)
+- Demo oracle: [`CA5ZPA6FVZBJICJRJR2HLDIF37MOZWS3PN6MX6PUYAFDI5RMHE3NX7JI`](https://stellar.expert/explorer/testnet/contract/CA5ZPA6FVZBJICJRJR2HLDIF37MOZWS3PN6MX6PUYAFDI5RMHE3NX7JI)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`31467a9f…75c59462`](https://stellar.expert/explorer/testnet/tx/31467a9f7393ccbf06aefceede8c8e8d84d61f1e720a99870cc6c10775c59462)
+- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`dd2b4ee6…97979365`](https://stellar.expert/explorer/testnet/tx/dd2b4ee6fae101074430a43dc4b9913561a50a7c6c6febfc12fc10fb97979365)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 - Copier `GA2DXZRIU3UHALLZF4U4ANEM2TOP52KELXOWKG2PTBK6L3SXDC3QYEET` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (`Error(Contract, #9)`, InvalidProof)
+
+**Frozen deployment for the four live bots** (`npm run bots`, 2026-12-21, never redeployed): Reflector testnet oracle ([`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)), XLM, BTC and ETH, 10-minute periods.
+
+- Registry: [`CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF`](https://stellar.expert/explorer/testnet/contract/CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF)
+- Verifier: [`CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL`](https://stellar.expert/explorer/testnet/contract/CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL)
+- Bot `momentum`: `GBG7BN42CGPD2XCJHKFSG3KPG5ZN3GX425WBZTNPGKFDSUJFTZG6JUO5`
+- Bot `meanrev`: `GD7IQQWUJVZVPYQSNFWQ4WUVOOXBPNHEC6RX3RZXPRJN42BNZNNEYTAI`
+- Bot `buyhold`: `GBHWHMLKCSJTDVYNPEFKYB3WTWY33QXCN7GCDGT5NEM3YY4JHQINXE2T`
+- Bot `random`: `GDUFL4DRARZOBKFZELRPHQET5X4Q6LP7B6PPHTU23266CABFLD72WHLE` (seed 20261221)
+- Live state: `npm run bots:status`, or the leaderboard page (`web/leaderboard.html`).
 
 Every transaction hash (registration, each commitment, each claim) is in `deployments/`.
 <!-- deployments:end -->
@@ -86,6 +96,8 @@ npm run bots:status   # table of commitments, claims and next period, also writt
 npm run bots:stop
 ```
 
+**Leaderboard.** `npm run web`, then open http://localhost:8080/web/leaderboard.html: every trader registered in the frozen registry (read from its on-chain directory, `trader_count` / `trader_at`), with commitments, the last verified claim and its transaction, a badge (positive return proven, loss proven, drawdown only, no claim yet) and the next period. Positions never appear: the registry does not have them. `node scripts/leaderboard_check.js` prints the same table in the terminal. `.github/workflows/pages.yml` can publish both pages on GitHub Pages; it only runs by hand (Actions, then Pages, then Run workflow, after choosing GitHub Actions as the source in Settings, Pages).
+
 Secrets (positions and salts) stay in `.trader/<bot>/`, git-ignored, with rotating backups; logs in `logs/<bot>.log` never print positions. After a restart a bot reloads its state from the registry and never commits twice in one period. The bots need a machine that stays on: on Windows with WSL, run `powercfg /change standby-timeout-ac 0` and `powercfg /change hibernate-timeout-ac 0` in an administrator PowerShell, keep the PC on mains power and keep a WSL terminal open.
 
 ## Repository layout
@@ -103,7 +115,7 @@ Secrets (positions and salts) stay in `.trader/<bot>/`, git-ignored, with rotati
 | `scripts/demo.sh` | The one-command testnet demo. |
 | `scripts/live_reflector.sh` | Live session with the Reflector oracle on XLM, BTC and ETH and a momentum strategy: 16 periods of 10 minutes. |
 | `bots/` | Four persistent bots (momentum, mean reversion, buy-and-hold, random) on the frozen Reflector deployment. |
-| `web/` | Static profile page (`npm run web`). |
+| `web/` | Static profile page and leaderboard (`npm run web`). |
 | `fixtures/`, `deployments/` | Test vectors, proofs, and the record of every testnet deployment. |
 
 ## Tests

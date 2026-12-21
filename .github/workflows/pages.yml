@@ -1,0 +1,47 @@
+# Publie la page de profil et le classement sur GitHub Pages.
+# Prepare mais NON active : il ne tourne qu'a la main (onglet Actions > Pages > Run workflow),
+# apres avoir choisi "GitHub Actions" comme source dans Settings > Pages. La page devient alors publique.
+name: Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Assemble the static site
+        run: |
+          mkdir -p _site/web/vendor _site/deployments
+          cp web/*.html web/*.js web/*.css _site/web/
+          cp node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js _site/web/vendor/
+          cp deployments/demo.json deployments/bots.json _site/deployments/
+          printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=web/leaderboard.html"><a href="web/leaderboard.html">ProofOfAlpha leaderboard</a>\n' > _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
