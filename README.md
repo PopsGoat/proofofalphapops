@@ -58,11 +58,11 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 
 **One-command demo** (`npm run demo`, 2026-12-21):
 
-- Registry: [`CAREXSIYEAATICQNOLVQMXP562G5PZVF2WWLJZU6NDO3TPHZNH3JE4F5`](https://stellar.expert/explorer/testnet/contract/CAREXSIYEAATICQNOLVQMXP562G5PZVF2WWLJZU6NDO3TPHZNH3JE4F5)
-- Verifier (performance circuit): [`CAZGNX5LKU2M4AX5YLJBC7TI2S7UUCBXWTTUM2N6J4OQOGDQIFWXLEXK`](https://stellar.expert/explorer/testnet/contract/CAZGNX5LKU2M4AX5YLJBC7TI2S7UUCBXWTTUM2N6J4OQOGDQIFWXLEXK)
-- Demo oracle: [`CA5ZPA6FVZBJICJRJR2HLDIF37MOZWS3PN6MX6PUYAFDI5RMHE3NX7JI`](https://stellar.expert/explorer/testnet/contract/CA5ZPA6FVZBJICJRJR2HLDIF37MOZWS3PN6MX6PUYAFDI5RMHE3NX7JI)
+- Registry: [`CBOH7WRRUCB3HGMPUMFIZ3OOQFUTZE26AVQLU27Y5TVFHMK3KWOW4FII`](https://stellar.expert/explorer/testnet/contract/CBOH7WRRUCB3HGMPUMFIZ3OOQFUTZE26AVQLU27Y5TVFHMK3KWOW4FII)
+- Verifier (performance circuit): [`CDIN5MRP6INKRZP7V5WHN2GOPNDSR7IJUCTJC2LHPYWN62VXUBPHIUXZ`](https://stellar.expert/explorer/testnet/contract/CDIN5MRP6INKRZP7V5WHN2GOPNDSR7IJUCTJC2LHPYWN62VXUBPHIUXZ)
+- Demo oracle: [`CB2UGBHSRANRHEKJOMDUYYQKA6SUR7AD4RUV3FDORTLOEULB2AN55IKE`](https://stellar.expert/explorer/testnet/contract/CB2UGBHSRANRHEKJOMDUYYQKA6SUR7AD4RUV3FDORTLOEULB2AN55IKE)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`dd2b4ee6…97979365`](https://stellar.expert/explorer/testnet/tx/dd2b4ee6fae101074430a43dc4b9913561a50a7c6c6febfc12fc10fb97979365)
+- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`f0841240…57243d15`](https://stellar.expert/explorer/testnet/tx/f0841240651843b21035120b6c81d4cb5041cbaec0cf190d02700efb57243d15)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 - Copier `GA2DXZRIU3UHALLZF4U4ANEM2TOP52KELXOWKG2PTBK6L3SXDC3QYEET` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (`Error(Contract, #9)`, InvalidProof)
 
@@ -88,7 +88,9 @@ Every transaction hash (registration, each commitment, each claim) is in `deploy
 | `momentum` | long an asset after its price rose over the last period, short after it fell |
 | `meanrev` | long below the mean of the last 6 prices, short above it |
 | `buyhold` | always long the three assets |
-| `random` | random positions from a fixed, logged seed (20261221): expected to fail any positive-return claim |
+| `random` | random positions from a fixed, logged seed (20261221) |
+
+The bots are simulated traders (paper trading on real Reflector prices, positions declared in real time) used to demonstrate the product. A badge proves a result over a window of 16 commitments.
 
 ```
 npm run bots          # start the 4 bots (nohup + setsid), deploys the frozen version once if needed

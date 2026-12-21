@@ -23,12 +23,13 @@ async function load(registry, names) {
   $("board").hidden = true;
   try {
     const rows = await reader.leaderboard(registry, names);
-    const label = (r) => `${r.name ? `<b>${esc(r.name)}</b><br>` : ""}<a class="mono" href="index.html?registry=${esc(registry)}&trader=${esc(r.address)}">${short(r.address)}</a>`;
+    const profileUrl = (r) => `index.html?registry=${encodeURIComponent(registry)}&trader=${encodeURIComponent(r.address)}`;
+    const label = (r) => `${r.name ? `<a href="${profileUrl(r)}"><b>${esc(r.name)}</b></a><br>` : ""}<a class="mono" href="${profileUrl(r)}">${short(r.address)}</a>`;
     $("rows").innerHTML = rows.map((r, i) => `<tr>
       <td>${i + 1}</td><td>${label(r)}</td><td>${r.commitments}</td>
       <td>${esc(claimText(r.lastClaim))}${r.lastClaim && r.lastClaim.tx ? "<br>" + link(`tx/${r.lastClaim.tx}`, short(r.lastClaim.tx)) : ""}</td>
       <td><span class="pill ${r.badge.kind}">${esc(r.badge.text)}</span>${r.seedOk ? "" : ' <span style="color:#f85149">chain mismatch</span>'}</td>
-      <td>${time(r.nextCommit)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No trader registered yet.</td></tr>`;
+      <td>${time(r.nextCommit)}</td><td><a href="${profileUrl(r)}">View profile</a></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No trader registered yet.</td></tr>`;
     const all = rows.flatMap((r) => r.claims.map((c) => ({ r, c })));
     $("claims").innerHTML = all.map(({ r, c }) => `<tr><td>${esc(r.name || short(r.address))}</td><td>#${c.from} to #${c.to}</td>
       <td>${Number(c.rmin_bps) > -10000 ? "≥ " + pct(c.rmin_bps) : "-"}</td><td>≤ ${pct(c.ddmax_bps)}</td>

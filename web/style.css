@@ -33,3 +33,4 @@ form.one { grid-template-columns: 1fr auto; }
 .pill.loss { color: #f0883e; border-color: #f0883e; }
 .pill.dd { color: var(--accent); border-color: var(--accent); }
 .pill.none { color: var(--muted); }
+.banner { background: #3d2e00; border: 1px solid #9e6a03; color: #f2cc60; border-radius: 6px; padding: 8px 12px; font-size: 14px; font-weight: 600; }
