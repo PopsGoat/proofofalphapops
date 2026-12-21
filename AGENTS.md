@@ -34,11 +34,12 @@ The first line is the claim verified on-chain. The two `Error(Contract, #9)` (In
 
 | Command | What it does |
 | --- | --- |
-| `cargo test` | 24 contract tests (verifier 7, registry 17) |
+| `cargo test` | 25 contract tests (verifier 7, registry 18) |
 | `npm run test:circuit` | circuit tests from `artifacts/`: true claims accepted, cheating attempts and the copier replay rejected |
 | `npm run web` | profile page at http://localhost:8080/web/, reads the testnet directly |
 | `node scripts/web_check.js` | same read as the page, in the terminal |
 | `npm run day4` | rebuild the circuit and run its tests (needs circom 2.2); the trusted setup is redone only if the circuit changed |
+| `npm run bots` / `npm run bots:status` / `npm run bots:stop` | 4 bots on the frozen Reflector deployment (`deployments/bots.json`, never redeploy it) |
 | `bash scripts/live_reflector.sh` | live session with the Reflector oracle on XLM, BTC and ETH, 16 periods of 10 minutes (about 2 h 40) |
 
 ## Layout

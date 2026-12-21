@@ -26,8 +26,14 @@ rm -f "$SECRET"; : > "$LOG"
 TMP=$(mktemp)
 
 txhash() { grep -oE 'Signing transaction: [0-9a-f]{64}' "$1" | tail -n 1 | awk '{print $3}'; }
-run() { local out="$1"; shift; "$@" > "$out" 2>&1 || { cat "$out"; exit 1; }; cat "$out" >> "$LOG"; tail -n 1 "$out" | tr -d '"'; }
-try_run() { local out="$1"; shift; if "$@" > "$out" 2>&1; then cat "$out" >> "$LOG"; return 0; else return 1; fi; }
+# Erreurs passageres du RPC (file d'attente pleine, timeout, reseau) : on reessaie, pas les erreurs du contrat.
+transient() { ! grep -q 'Error(Contract' "$1" && grep -qiE 'queue full|retry later|timed out|timeout|connection|network|503|502|429' "$1"; }
+attempt() { local out="$1"; shift; local n; for n in 1 2 3 4 5; do
+  if "$@" > "$out" 2>&1; then return 0; fi
+  transient "$out" || return 1
+  echo "  (erreur passagere du RPC, nouvel essai $n)" >&2; sleep $((5 * n)); done; return 1; }
+run() { local out="$1"; shift; attempt "$out" "$@" || { cat "$out"; exit 1; }; cat "$out" >> "$LOG"; tail -n 1 "$out" | tr -d '"'; }
+try_run() { local out="$1"; shift; if attempt "$out" "$@"; then cat "$out" >> "$LOG"; return 0; else return 1; fi; }
 inv() { stellar contract invoke --id "$1" --source-account "$KEY" --network "$NETWORK" "${@:2}"; }
 
 [ -d node_modules ] || npm install --silent

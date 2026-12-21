@@ -1,0 +1,27 @@
+{
+  "network": "testnet",
+  "oracle_id": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "registry": "CASEBSHV77RVRJBFNHODMSY5SFZCOVUCPXW2K2BAOIPRRVVZDUGKIUCD",
+  "verifier": "CDDPPNOCWGULJDOC5ELPMF2NZFKXFSI4DR36WJBAXQYGH45KB32SYAHL",
+  "trader": "GBYIUATSFCBIW3V5CGCEIJ2NWXHNPWCWJHLTR2E23MRHMVRWUENVESXO",
+  "epoch_secs": 600,
+  "commits": [
+    {
+      "period": 0,
+      "tx": "da94df1cb44b42e5d2bae0c4172a0d421d759ee3ae134b0fbac8b07cfa77d2b1"
+    },
+    {
+      "period": 1,
+      "tx": "419a97e0019691cc7a054a92d2f4c18d41054ca5990f75b017b33443020df5ea"
+    },
+    {
+      "period": 2,
+      "tx": "ac91e4c9ad325feb6326fb40da63bda1c1650d008c06b2c0692860fdcce0eb9f"
+    },
+    {
+      "period": 3,
+      "tx": "c663f2cf18357706501bc5395d7cba6b9ede03aba0a878a0e2fb8e98945dac70"
+    }
+  ],
+  "status": "stopped after 4 of 16 periods on 2026-12-21 at 03:45 UTC: the circuit was fixed (Sharpe requires S >= 1) and the verifier of this session is obsolete"
+}

@@ -14,7 +14,11 @@
     "prove": "node scripts/prove.js",
     "web": "node scripts/serve.js",
     "test:circuit": "node scripts/day4_test.js artifacts build",
-    "test": "cargo test && npm run test:circuit"
+    "test": "cargo test && npm run test:circuit",
+    "bots": "bash bots/start.sh",
+    "bots:status": "node bots/status.js",
+    "bots:stop": "bash bots/stop.sh",
+    "bots:deploy": "bash bots/deploy.sh"
   },
   "dependencies": {
     "circomlib": "2.0.5",

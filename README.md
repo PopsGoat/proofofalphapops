@@ -69,6 +69,25 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 Every transaction hash (registration, each commitment, each claim) is in `deployments/`.
 <!-- deployments:end -->
 
+## Four live bots on the real Reflector oracle
+
+`bots/` runs four traders on a frozen testnet deployment (`deployments/bots.json`: verifier plus a registry wired to the Reflector testnet oracle, XLM, BTC and ETH, 10-minute periods). Each bot has its own friendbot account, commits once per period with constant sizes (500 XLM lots, 10 BTC lots, 30 ETH lots, gross exposure always below the $200 capital), and after every block of 16 commitments proves the strongest true claim (return floor, drawdown ceiling, Sharpe floor), or a drawdown-only claim when the return is negative.
+
+| Bot | Strategy |
+| --- | --- |
+| `momentum` | long an asset after its price rose over the last period, short after it fell |
+| `meanrev` | long below the mean of the last 6 prices, short above it |
+| `buyhold` | always long the three assets |
+| `random` | random positions from a fixed, logged seed (20261221): expected to fail any positive-return claim |
+
+```
+npm run bots          # start the 4 bots (nohup + setsid), deploys the frozen version once if needed
+npm run bots:status   # table of commitments, claims and next period, also written to bots/status.json
+npm run bots:stop
+```
+
+Secrets (positions and salts) stay in `.trader/<bot>/`, git-ignored, with rotating backups; logs in `logs/<bot>.log` never print positions. After a restart a bot reloads its state from the registry and never commits twice in one period. The bots need a machine that stays on: on Windows with WSL, run `powercfg /change standby-timeout-ac 0` and `powercfg /change hibernate-timeout-ac 0` in an administrator PowerShell, keep the PC on mains power and keep a WSL terminal open.
+
 ## Repository layout
 
 | Path | What it is |
@@ -83,13 +102,14 @@ Every transaction hash (registration, each commitment, each claim) is in `deploy
 | `scripts/prove.js` | Reads prices and accumulators from the registry, computes return and drawdown, generates the proof in contract format. |
 | `scripts/demo.sh` | The one-command testnet demo. |
 | `scripts/live_reflector.sh` | Live session with the Reflector oracle on XLM, BTC and ETH and a momentum strategy: 16 periods of 10 minutes. |
+| `bots/` | Four persistent bots (momentum, mean reversion, buy-and-hold, random) on the frozen Reflector deployment. |
 | `web/` | Static profile page (`npm run web`). |
 | `fixtures/`, `deployments/` | Test vectors, proofs, and the record of every testnet deployment. |
 
 ## Tests
 
 ```
-cargo test         # 24 contract tests (verifier: 7, registry: 17)
+cargo test         # 25 contract tests (verifier: 7, registry: 18)
 npm run day4       # circuit tests (reuses the published key unless the circuit changed)
 ```
 

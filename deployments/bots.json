@@ -1,0 +1,41 @@
+{
+  "network": "testnet",
+  "frozen": true,
+  "note": "Version gelee : ne pas redeployer apres le lancement des bots (un redeploiement efface leur historique).",
+  "registry": "CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF",
+  "verifier": "CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL",
+  "oracle": "Reflector testnet (CEX & DEX)",
+  "oracle_id": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "epoch_secs": 600,
+  "capital": "2000000000",
+  "assets": [
+    {
+      "symbol": "XLM",
+      "shift": 7,
+      "lot": "1 XLM"
+    },
+    {
+      "symbol": "BTC",
+      "shift": 11,
+      "lot": "0.0001 BTC"
+    },
+    {
+      "symbol": "ETH",
+      "shift": 10,
+      "lot": "0.001 ETH"
+    }
+  ],
+  "sizes_lots": [
+    500,
+    10,
+    30
+  ],
+  "code_commit": "c5e6cde",
+  "deployed_at": "2026-12-21T04:05:23.349Z",
+  "bots": [
+    "momentum",
+    "meanrev",
+    "buyhold",
+    "random"
+  ]
+}
