@@ -84,26 +84,27 @@ node scripts/prove.js --registry "$REGISTRY" --trader "$ADDR" --source "$KEY" --
   --capital "$CAPITAL" --network "$NETWORK" --out build/claim
 RMIN=$(node -p 'require("./build/claim/claim.json").rmin_bps')
 DDMAX=$(node -p 'require("./build/claim/claim.json").ddmax_bps')
+SHARPE=$(node -p 'require("./build/claim/claim.json").sharpe_x100')
 
 echo "== 7. Verification de la declaration par le registre (transaction envoyee)"
 IDX=$(run "$TMP" inv "$REGISTRY" --send=yes -- verify_claim --trader "$ADDR" --from 0 \
-  --capital "$CAPITAL" --rmin_bps "$RMIN" --ddmax_bps "$DDMAX" --proof "$(cat build/claim/proof.json)")
+  --capital "$CAPITAL" --rmin_bps "$RMIN" --ddmax_bps "$DDMAX" --sharpe_x100 "$SHARPE" --proof "$(cat build/claim/proof.json)")
 CLAIM_TX=$(txhash "$TMP")
-echo "Declaration n. $IDX verifiee : rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %"
+echo "Declaration n. $IDX verifiee : rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %, Sharpe par periode >= $(node -p "$SHARPE/100")"
 echo "Transaction : $CLAIM_TX"
 
 echo "== 8. Test negatif (simulation) : la meme preuve avec un rendement exagere de 0,01 %"
 NEG=$(inv "$REGISTRY" --send=no -- verify_claim --trader "$ADDR" --from 0 --capital "$CAPITAL" \
-  --rmin_bps "$((RMIN + 1))" --ddmax_bps "$DDMAX" --proof "$(cat build/claim/proof.json)" 2>&1 \
+  --rmin_bps "$((RMIN + 1))" --ddmax_bps "$DDMAX" --sharpe_x100 "$SHARPE" --proof "$(cat build/claim/proof.json)" 2>&1 \
   | grep -oE 'Error\(Contract, #[0-9]+\)' | head -n 1 || true)
 echo "Resultat : ${NEG:-accepte (inattendu)}"
 
 node -e '
-const [o,v,r,t,rt,ct,rmin,dd,cap,neg,e]=process.argv.slice(1); const commits=process.argv.slice(12);
+const [o,v,r,t,rt,ct,rmin,dd,cap,neg,e,sh]=process.argv.slice(1); const commits=process.argv.slice(13);
 require("fs").writeFileSync("deployments/demo.json", JSON.stringify({network:"testnet",oracle:o,verifier:v,registry:r,trader:t,
- epoch_secs:Number(e),register_tx:rt,commit_txs:commits,claim_tx:ct,claim:{from:0,to:15,rmin_bps:Number(rmin),ddmax_bps:Number(dd),capital:cap},
+ epoch_secs:Number(e),register_tx:rt,commit_txs:commits,claim_tx:ct,claim:{from:0,to:15,rmin_bps:Number(rmin),ddmax_bps:Number(dd),sharpe_x100:Number(sh),capital:cap},
  negative_test:neg||null,date:new Date().toISOString()},null,2)+"\n")' \
- "$ORACLE" "$VERIFIER" "$REGISTRY" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RMIN" "$DDMAX" "$CAPITAL" "$NEG" "$EPOCH_SECS" "${COMMIT_TXS[@]}"
+ "$ORACLE" "$VERIFIER" "$REGISTRY" "$ADDR" "$REG_TX" "$CLAIM_TX" "$RMIN" "$DDMAX" "$CAPITAL" "$NEG" "$EPOCH_SECS" "$SHARPE" "${COMMIT_TXS[@]}"
 
 {
   echo "# Demo testnet (jour 6)"
@@ -116,7 +117,7 @@ require("fs").writeFileSync("deployments/demo.json", JSON.stringify({network:"te
   echo "- Trader : \`$ADDR\`"
   echo "- Inscription : \`$REG_TX\`"
   echo "- 16 engagements : voir \`deployments/demo.json\` (champ commit_txs)"
-  echo "- **Declaration verifiee** (rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %, engagements 0 a 15) : \`$CLAIM_TX\`"
+  echo "- **Declaration verifiee** (rendement >= $(node -p "$RMIN/100") %, drawdown <= $(node -p "$DDMAX/100") %, Sharpe par periode >= $(node -p "$SHARPE/100"), engagements 0 a 15) : \`$CLAIM_TX\`"
   echo "- Meme preuve, rendement exagere de 0,01 % (simulation) : \`${NEG:-accepte}\` (#9 = InvalidProof)"
   echo "- Explorateur : https://stellar.expert/explorer/testnet/contract/$REGISTRY"
 } > deployments/testnet-demo.md

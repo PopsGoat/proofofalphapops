@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ProofOfAlpha - jour 4 : compile le circuit de performance, fait le setup Groth16,
-# lance les tests (1 declaration vraie, 7 cas qui doivent echouer), puis convertit
+# lance les tests (declarations vraies acceptees, tricheries refusees), puis convertit
 # la cle et la preuve au format du contrat (fixtures/perf/). Le circuit compile et la cle
 # de preuve sont copies dans artifacts/ pour que la demo tourne sans circom.
 set -euo pipefail

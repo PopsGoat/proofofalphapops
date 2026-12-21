@@ -3,7 +3,7 @@
 # Un registre est deploye avec Reflector (sources CEX/DEX, XLM/USD, 14 decimales, mise a jour
 # toutes les 5 minutes) comme oracle. Un trader suit une strategie simple (momentum : acheteur
 # si le dernier prix a monte, vendeur s'il a baisse) pendant 16 periodes de 5 minutes, puis
-# prouve sa performance reelle si elle est positive. Duree : environ 80 minutes.
+# prouve sa performance reelle, gain ou perte. Duree : environ 80 minutes.
 # Testnet uniquement.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -70,12 +70,13 @@ if node scripts/prove.js --registry "$REGISTRY" --trader "$ADDR" --source "$KEY"
      --capital "$CAPITAL" --network "$NETWORK" --out build/live_claim >> "$LOG" 2>&1; then
   RMIN=$(node -p 'require("./build/live_claim/claim.json").rmin_bps')
   DDMAX=$(node -p 'require("./build/live_claim/claim.json").ddmax_bps')
+  SHARPE=$(node -p 'require("./build/live_claim/claim.json").sharpe_x100')
   inv "$REGISTRY" --send=yes -- verify_claim --trader "$ADDR" --from 0 --capital "$CAPITAL" \
-    --rmin_bps "$RMIN" --ddmax_bps "$DDMAX" --proof "$(cat build/live_claim/proof.json)" > "$TMP" 2>&1 || { cat "$TMP" >> "$LOG"; exit 1; }
+    --rmin_bps "$RMIN" --ddmax_bps "$DDMAX" --sharpe_x100 "$SHARPE" --proof "$(cat build/live_claim/proof.json)" > "$TMP" 2>&1 || { cat "$TMP" >> "$LOG"; exit 1; }
   CLAIM_TX=$(txhash "$TMP"); RESULT="claim_verified"
-  log "Declaration verifiee : rendement >= $RMIN pb, drawdown <= $DDMAX pb ($CLAIM_TX)"
+  log "Declaration verifiee : rendement >= $RMIN pb, drawdown <= $DDMAX pb, Sharpe x100 >= $SHARPE ($CLAIM_TX)"
 else
-  log "Pas de declaration : performance negative sur la fenetre (le circuit n'accepte que rendement >= 0)"
+  log "ERREUR : la preuve n'a pas pu etre generee"; exit 1
 fi
 
 node -e '

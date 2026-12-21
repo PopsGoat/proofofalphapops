@@ -4,16 +4,35 @@ const { OFFSET, encodePosition } = require("./chain");
 
 const N = 16;
 const LEV = 1n;
+const MAX_SHARPE_X100 = 4095n;
+
+function isqrt(n) {
+  if (n < 2n) return n;
+  let x = BigInt(Math.floor(Math.sqrt(Number(n))));
+  while (x * x > n) x--;
+  while ((x + 1n) * (x + 1n) <= n) x++;
+  return x;
+}
+
+// Condition du circuit pour un Sharpe k (x100) : S >= 0 et S^2 (10000 + k^2) >= k^2 M Q
+function sharpeOk(S, Q, M, k) {
+  if (k === 0n) return true;
+  if (S < 0n) return false;
+  return S * S * (10000n + k * k) >= k * k * M * Q;
+}
 
 // steps : [{ position, salt }], prices : [BigInt], capital : BigInt
 function stats(steps, prices, capital) {
-  let eq = capital, pic = capital, maxDdBps = 0n, maxExpo = 0n;
+  let eq = capital, pic = capital, maxDdBps = 0n, maxExpo = 0n, S = 0n, Q = 0n;
   for (let t = 0; t < steps.length; t++) {
     const expo = BigInt(steps[t].position) * prices[t];
     const a = expo < 0n ? -expo : expo;
     if (a > maxExpo) maxExpo = a;
     if (t > 0) {
-      eq += BigInt(steps[t - 1].position) * (prices[t] - prices[t - 1]);
+      const pnl = BigInt(steps[t - 1].position) * (prices[t] - prices[t - 1]);
+      S += pnl;
+      Q += pnl * pnl;
+      eq += pnl;
       if (eq <= 0n) throw new Error(`equite nulle ou negative a la periode ${t}`);
       if (eq > pic) pic = eq;
       // plus petit d tel que (pic - eq) * 10000 <= d * pic
@@ -24,11 +43,22 @@ function stats(steps, prices, capital) {
   // plus grand r tel que eq * 10000 >= (10000 + r) * capital (negatif si perte)
   const num = eq * 10000n - 10000n * capital;
   const retBps = num >= 0n ? num / capital : -((-num + capital - 1n) / capital);
-  return { finalEquity: eq, retBps, maxDdBps, levOk: maxExpo <= LEV * capital };
+  // plus grand Sharpe x100 prouvable
+  const M = BigInt(steps.length - 1);
+  let sharpeX100 = 0n;
+  if (S > 0n) {
+    const varNum = M * Q - S * S; // >= 0 (Cauchy-Schwarz)
+    sharpeX100 = varNum === 0n ? MAX_SHARPE_X100 : isqrt((10000n * S * S) / varNum) + 1n;
+    if (sharpeX100 > MAX_SHARPE_X100) sharpeX100 = MAX_SHARPE_X100;
+    while (sharpeX100 > 0n && !sharpeOk(S, Q, M, sharpeX100)) sharpeX100--;
+  }
+  return { finalEquity: eq, retBps, maxDdBps, sharpeX100, levOk: maxExpo <= LEV * capital };
 }
 
-function circuitInput({ steps, prices, accStart, accEnd, capital, rminBps, ddmaxBps }) {
+function circuitInput({ steps, prices, accStart, accEnd, capital, rminBps, ddmaxBps, sharpeX100 = 0n }) {
   if (steps.length !== N || prices.length !== N) throw new Error(`il faut exactement ${N} periodes`);
+  const rfloor = 10000n + BigInt(rminBps);
+  if (rfloor < 0n) throw new Error("rendement minimum < -100 %");
   return {
     u: steps.map((s) => encodePosition(s.position).toString()),
     salt: steps.map((s) => String(s.salt)),
@@ -36,9 +66,10 @@ function circuitInput({ steps, prices, accStart, accEnd, capital, rminBps, ddmax
     acc_start: String(accStart),
     acc_end: String(accEnd),
     capital: String(capital),
-    rmin_bps: String(rminBps),
+    rfloor: rfloor.toString(),
     ddmax_bps: String(ddmaxBps),
+    sharpe_x100: String(sharpeX100),
   };
 }
 
-module.exports = { N, LEV, OFFSET, stats, circuitInput };
+module.exports = { N, LEV, OFFSET, MAX_SHARPE_X100, stats, circuitInput };

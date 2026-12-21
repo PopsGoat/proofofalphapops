@@ -199,12 +199,13 @@ fn commit_history(s: &Setup, trader: &Address, n: usize) {
     }
 }
 
-fn claim_params() -> (u64, u32, u32) {
+fn claim_params() -> (u64, i32, u32, u32) {
     let c: serde_json::Value = serde_json::from_str(PERF_CLAIM).unwrap();
     (
         jstr(&c["capital"]).parse().unwrap(),
         jstr(&c["rmin_bps"]).parse().unwrap(),
         jstr(&c["ddmax_bps"]).parse().unwrap(),
+        jstr(&c["sharpe_x100"]).parse().unwrap(),
     )
 }
 
@@ -213,13 +214,13 @@ fn declaration_vraie_verifiee_et_enregistree() {
     let s = setup();
     s.reg.register(&s.trader);
     commit_history(&s, &s.trader, 16);
-    let (capital, rmin, ddmax) = claim_params();
+    let (capital, rmin, ddmax, sh) = claim_params();
     s.env.cost_estimate().budget().reset_default();
-    let idx = s.reg.verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    let idx = s.reg.verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &sh, &perf_proof(&s.env));
     std::println!("instructions CPU pour verify_claim : {}", s.env.cost_estimate().budget().cpu_instruction_cost());
     assert_eq!(idx, 0);
     let c = s.reg.get_claim(&s.trader, &0).unwrap();
-    assert_eq!((c.from, c.to, c.capital, c.rmin_bps, c.ddmax_bps), (0, 15, capital, rmin, ddmax));
+    assert_eq!((c.from, c.to, c.capital, c.rmin_bps, c.ddmax_bps, c.sharpe_x100), (0, 15, capital, rmin, ddmax, sh));
     assert_eq!(s.reg.trader(&s.trader).unwrap().claims, 1);
 }
 
@@ -228,11 +229,14 @@ fn declaration_exageree_refusee() {
     let s = setup();
     s.reg.register(&s.trader);
     commit_history(&s, &s.trader, 16);
-    let (capital, rmin, ddmax) = claim_params();
+    let (capital, rmin, ddmax, sh) = claim_params();
     let p = perf_proof(&s.env);
-    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &(rmin + 1), &ddmax, &p), Err(Ok(Error::InvalidProof)));
-    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &(ddmax - 1), &p), Err(Ok(Error::InvalidProof)));
-    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &(capital - 1), &rmin, &ddmax, &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &(rmin + 1), &ddmax, &sh, &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &(ddmax - 1), &sh, &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &(sh + 1), &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &(capital - 1), &rmin, &ddmax, &sh, &p), Err(Ok(Error::InvalidProof)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &-10001, &ddmax, &sh, &p), Err(Ok(Error::BadThresholds)));
+    assert_eq!(s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &4096, &p), Err(Ok(Error::BadThresholds)));
     assert_eq!(s.reg.trader(&s.trader).unwrap().claims, 0);
 }
 
@@ -241,8 +245,8 @@ fn fenetre_incomplete_refusee() {
     let s = setup();
     s.reg.register(&s.trader);
     commit_history(&s, &s.trader, 15);
-    let (capital, rmin, ddmax) = claim_params();
-    let r = s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    let (capital, rmin, ddmax, sh) = claim_params();
+    let r = s.reg.try_verify_claim(&s.trader, &0, &capital, &rmin, &ddmax, &sh, &perf_proof(&s.env));
     assert_eq!(r, Err(Ok(Error::WindowNotCommitted)));
 }
 
@@ -259,8 +263,8 @@ fn preuve_d_un_autre_trader_refusee() {
         s.reg.commit(&copieur, &U256::from_u32(&s.env, 1000 + i));
         advance(&s.env, EPOCH);
     }
-    let (capital, rmin, ddmax) = claim_params();
-    let r = s.reg.try_verify_claim(&copieur, &0, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    let (capital, rmin, ddmax, sh) = claim_params();
+    let r = s.reg.try_verify_claim(&copieur, &0, &capital, &rmin, &ddmax, &sh, &perf_proof(&s.env));
     assert_eq!(r, Err(Ok(Error::InvalidProof)));
 }
 
@@ -271,7 +275,7 @@ fn fenetre_decalee_refusee() {
     commit_history(&s, &s.trader, 16);
     s.oracle.set_price(&xlm(), &1_400_000);
     s.reg.commit(&s.trader, &U256::from_u32(&s.env, 5));
-    let (capital, rmin, ddmax) = claim_params();
-    let r = s.reg.try_verify_claim(&s.trader, &1, &capital, &rmin, &ddmax, &perf_proof(&s.env));
+    let (capital, rmin, ddmax, sh) = claim_params();
+    let r = s.reg.try_verify_claim(&s.trader, &1, &capital, &rmin, &ddmax, &sh, &perf_proof(&s.env));
     assert_eq!(r, Err(Ok(Error::InvalidProof)));
 }

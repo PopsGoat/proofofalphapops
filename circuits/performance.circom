@@ -5,9 +5,12 @@ pragma circom 2.1.6;
 // Le trader prouve, sur N engagements consecutifs de son registre, que :
 //   - les positions secretes et les prix redonnent exactement l'accumulateur
 //     stocke par le contrat (donc ni positions ni prix ne peuvent etre inventes) ;
-//   - le rendement final est >= rmin_bps (en points de base) ;
+//   - le rendement final est >= rmin (en points de base, negatif possible :
+//     on passe rfloor = 10000 + rmin, donc rfloor = 0 = aucune contrainte de rendement) ;
 //   - le drawdown depuis le plus haut reste <= ddmax_bps a chaque periode ;
-//   - l'exposition |position x prix| ne depasse jamais LEV x capital.
+//   - l'exposition |position x prix| ne depasse jamais LEV x capital ;
+//   - le ratio de Sharpe par periode des PnL est >= sharpe_x100 / 100
+//     (0 = aucune contrainte de Sharpe).
 // Rien n'est revele sur les positions.
 //
 // Conventions (identiques a scripts/lib/chain.js et au contrat registry) :
@@ -16,6 +19,9 @@ pragma circom 2.1.6;
 //   acc_t  = Poseidon(acc_{t-1}, c_t, prix_t)
 //   PnL_t  = position_t x (prix_{t+1} - prix_t)   (position tenue jusqu'a l'engagement suivant)
 //   equite_0 = capital, equite_{t+1} = equite_t + PnL_t
+// Sharpe sans division, avec M = N - 1 PnL, S = somme des PnL, Q = somme des PnL^2,
+// s = sharpe_x100 / 100 : moyenne >= s x ecart-type  <=>  S >= 0 et
+// S^2 x (10000 + k^2) >= k^2 x M x Q, avec k = sharpe_x100.
 // Pas de division : on compare des produits croises.
 
 include "circomlib/circuits/poseidon.circom";
@@ -32,14 +38,17 @@ template Performance(N, LEV) {
     signal input acc_start;   // accumulateur avant le premier engagement de la fenetre
     signal input acc_end;     // accumulateur apres le dernier
     signal input capital;
-    signal input rmin_bps;
+    signal input rfloor;      // 10000 + rendement minimum en points de base (0 a 2^17)
     signal input ddmax_bps;
+    signal input sharpe_x100; // Sharpe minimum x 100 (0 a 4095)
 
     // --- Bornes des parametres publics
     component capBits = Num2Bits(64);
     capBits.in <== capital - 1;          // 1 <= capital <= 2^64
-    component rBits = Num2Bits(16);
-    rBits.in <== rmin_bps;
+    component rBits = Num2Bits(17);
+    rBits.in <== rfloor;
+    component kBits = Num2Bits(12);
+    kBits.in <== sharpe_x100;
     component ddBits = Num2Bits(14);
     ddBits.in <== ddmax_bps;
     component ddMax = LessEqThan(14);
@@ -109,11 +118,41 @@ template Performance(N, LEV) {
         ddOk[t].out === 1;
     }
 
-    // --- Rendement : equite_finale x 10000 >= (10000 + rmin) x capital
+    // --- Rendement : equite_finale x 10000 >= rfloor x capital
     component retOk = GreaterEqThan(100);
     retOk.in[0] <== eq[N - 1] * 10000;
-    retOk.in[1] <== (10000 + rmin_bps) * capital;
+    retOk.in[1] <== rfloor * capital;
     retOk.out === 1;
+
+    // --- Sharpe par periode
+    var M = N - 1;
+    signal sumP[N];
+    signal sumQ[N];
+    signal pnl2[N - 1];
+    sumP[0] <== 0;
+    sumQ[0] <== 0;
+    for (var t = 1; t < N; t++) {
+        pnl2[t - 1] <== pnl[t - 1] * pnl[t - 1];
+        sumP[t] <== sumP[t - 1] + pnl[t - 1];
+        sumQ[t] <== sumQ[t - 1] + pnl2[t - 1];
+    }
+    // S >= 0 exige seulement si une contrainte de Sharpe est demandee
+    component noSharpe = IsZero();
+    noSharpe.in <== sharpe_x100;
+    component sPos = Num2Bits(72);
+    sPos.in <== sumP[N - 1] + noSharpe.out * (1 << 70);
+    signal k2;
+    k2 <== sharpe_x100 * sharpe_x100;
+    signal s2;
+    s2 <== sumP[N - 1] * sumP[N - 1];
+    signal lhs;
+    lhs <== s2 * (10000 + k2);
+    signal rhs;
+    rhs <== k2 * M * sumQ[N - 1];
+    component sharpeOk = GreaterEqThan(200);
+    sharpeOk.in[0] <== lhs;
+    sharpeOk.in[1] <== rhs;
+    sharpeOk.out === 1;
 }
 
-component main {public [acc_start, acc_end, capital, rmin_bps, ddmax_bps]} = Performance(16, 1);
+component main {public [acc_start, acc_end, capital, rfloor, ddmax_bps, sharpe_x100]} = Performance(16, 1);

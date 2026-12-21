@@ -9,7 +9,7 @@ const demo = fs.existsSync("deployments/demo.json") && require("../deployments/d
 if (demo) {
   md += `**One-command demo** (\`npm run demo\`, ${demo.date.slice(0, 10)}):\n\n`;
   md += `- Registry: ${c(demo.registry)}\n- Verifier (performance circuit): ${c(demo.verifier)}\n- Demo oracle: ${c(demo.oracle)}\n- Trader: \`${demo.trader}\`\n`;
-  md += `- 16 commitments, then **verified claim** (return >= ${pct(demo.claim.rmin_bps)}, max drawdown <= ${pct(demo.claim.ddmax_bps)}, commitments 0 to 15): ${tx(demo.claim_tx)}\n`;
+  md += `- 16 commitments, then **verified claim** (return >= ${pct(demo.claim.rmin_bps)}, max drawdown <= ${pct(demo.claim.ddmax_bps)}, Sharpe per period >= ${(demo.claim.sharpe_x100 / 100).toFixed(2)}, commitments 0 to 15): ${tx(demo.claim_tx)}\n`;
   md += `- Same proof with the return overstated by 0.01 %: rejected (\`${demo.negative_test}\`, InvalidProof)\n\n`;
 }
 const live = fs.existsSync("deployments/live-reflector.json") && require("../deployments/live-reflector.json");
@@ -17,7 +17,8 @@ if (live) {
   md += `**Live session with the Reflector oracle** (\`scripts/live_reflector.sh\`, ${live.date.slice(0, 10)}): 16 periods of 5 minutes on real XLM/USD prices from Reflector's CEX & DEX feed (${c(live.oracle_id)}), momentum strategy.\n\n`;
   md += `- Registry: ${c(live.registry)}\n- Trader: \`${live.trader}\`\n`;
   if (live.result === "claim_verified")
-    md += `- **Verified claim** (return >= ${pct(live.claim.rmin_bps)}, max drawdown <= ${pct(live.claim.ddmax_bps)}): ${tx(live.claim_tx)}\n`;
+    md += `- **Verified claim** (return >= ${pct(live.claim.rmin_bps)}, max drawdown <= ${pct(live.claim.ddmax_bps)}${Number(live.claim.sharpe_x100) > 0 ? `, Sharpe per period >= ${(live.claim.sharpe_x100 / 100).toFixed(2)}` : ""}): ${tx(live.claim_tx)}\n`;
+    if (Number(live.claim.rmin_bps) < 0) md += `- The strategy lost money on this window, and the claim says so: a losing record can be proven honestly, but never certified as profitable.\n`;
   else {
     const rp = live.real_performance;
     md += `- 16 commitments on real prices, registration ${tx(live.register_tx)}, last commitment ${tx(live.commit_txs[live.commit_txs.length - 1])}\n`;

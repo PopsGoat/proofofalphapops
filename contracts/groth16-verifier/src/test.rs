@@ -134,7 +134,7 @@ fn preuve_de_performance_acceptee() {
     let env = Env::default();
     env.cost_estimate().budget().reset_unlimited();
     let (vk, proof, inputs) = load_from(&env, PERF_VK_JSON, PERF_PROOF_JSON, PERF_PUBLIC_JSON);
-    assert_eq!(inputs.len(), 5);
+    assert_eq!(inputs.len(), 6);
     let id = env.register(Groth16Verifier, (vk,));
     let client = Groth16VerifierClient::new(&env, &id);
     env.cost_estimate().budget().reset_default();

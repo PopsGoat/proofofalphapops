@@ -46,8 +46,9 @@ async function load(registry, trader) {
       return `<div class="claim">
         <div class="badge">Verified on-chain by zero-knowledge proof · claim #${i}</div>
         <div class="big">
-          <div>≥ ${fmtPct(c.rmin_bps)}<small>return</small></div>
+          ${Number(c.rmin_bps) > -10000 ? `<div>≥ ${fmtPct(c.rmin_bps)}<small>return</small></div>` : ""}
           <div>≤ ${fmtPct(c.ddmax_bps)}<small>max drawdown</small></div>
+          ${Number(c.sharpe_x100) > 0 ? `<div>≥ ${(Number(c.sharpe_x100) / 100).toFixed(2)}<small>Sharpe per period</small></div>` : ""}
           <div>${fmtUsd(c.capital)}<small>capital (exposure never above it)</small></div>
         </div>
         <div class="muted">Commitments #${c.from} to #${c.to} · verified ${fmtTime(c.verified_at)} UTC

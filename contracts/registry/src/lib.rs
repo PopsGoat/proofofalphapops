@@ -82,7 +82,8 @@ pub enum Error {
     StalePrice = 6,
     /// La fenetre de 16 engagements n'est pas encore complete.
     WindowNotCommitted = 7,
-    /// Seuils hors des bornes du circuit (rendement <= 65535 pb, drawdown <= 10000 pb).
+    /// Seuils hors des bornes du circuit (-10000 <= rendement < 121072 pb,
+    /// drawdown <= 10000 pb, Sharpe x100 <= 4095).
     BadThresholds = 8,
     /// La preuve ne correspond pas aux engagements et a la declaration.
     InvalidProof = 9,
@@ -112,10 +113,13 @@ pub struct Claim {
     pub from: u32,
     pub to: u32,
     pub capital: u64,
-    /// Rendement minimum prouve, en points de base (1238 = 12,38 %).
-    pub rmin_bps: u32,
-    /// Drawdown maximum prouve, en points de base.
+    /// Rendement minimum prouve, en points de base (1238 = 12,38 %, -14 = -0,14 %,
+    /// -10000 = aucune contrainte de rendement).
+    pub rmin_bps: i32,
+    /// Drawdown maximum prouve, en points de base (10000 = aucune contrainte).
     pub ddmax_bps: u32,
+    /// Ratio de Sharpe minimum par periode, x 100 (0 = aucune contrainte).
+    pub sharpe_x100: u32,
     pub verified_at: u64,
     /// Ledger de la verification (permet de retrouver la transaction via les evenements).
     pub ledger: u32,
@@ -159,8 +163,9 @@ pub struct ClaimVerified {
     pub from: u32,
     pub to: u32,
     pub capital: u64,
-    pub rmin_bps: u32,
+    pub rmin_bps: i32,
     pub ddmax_bps: u32,
+    pub sharpe_x100: u32,
 }
 
 #[contractevent(topics = ["committed"])]
@@ -290,22 +295,26 @@ impl Registry {
     }
 
     /// Verifie une declaration sur les engagements `from` a `from + 15`.
-    /// Le trader prouve, sans reveler ses positions, que son rendement sur la
-    /// fenetre est >= `rmin_bps` et son drawdown <= `ddmax_bps`, avec une
+    /// Le trader prouve, sans reveler ses positions, que sur la fenetre son
+    /// rendement est >= `rmin_bps` (negatif possible), son drawdown <= `ddmax_bps`
+    /// et son ratio de Sharpe par periode >= `sharpe_x100` / 100, avec une
     /// exposition jamais superieure a `capital`. Renvoie l'indice de la declaration.
+    #[allow(clippy::too_many_arguments)]
     pub fn verify_claim(
         env: Env,
         trader: Address,
         from: u32,
         capital: u64,
-        rmin_bps: u32,
+        rmin_bps: i32,
         ddmax_bps: u32,
+        sharpe_x100: u32,
         proof: Proof,
     ) -> Result<u32, Error> {
         trader.require_auth();
         let key = DataKey::Trader(trader.clone());
         let mut t: Trader = env.storage().persistent().get(&key).ok_or(Error::NotRegistered)?;
-        if rmin_bps > 65_535 || ddmax_bps > 10_000 || capital == 0 {
+        let rfloor = 10_000i64 + rmin_bps as i64;
+        if !(0..(1 << 17)).contains(&rfloor) || ddmax_bps > 10_000 || sharpe_x100 > 4_095 || capital == 0 {
             return Err(Error::BadThresholds);
         }
         let to = from.checked_add(WINDOW - 1).ok_or(Error::WindowNotCommitted)?;
@@ -319,14 +328,16 @@ impl Registry {
         };
         let acc_end = Self::stored_acc(&env, &trader, to);
 
-        // Ordre des entrees publiques du circuit : acc_start, acc_end, capital, rmin, ddmax.
+        // Ordre des entrees publiques du circuit :
+        // acc_start, acc_end, capital, rfloor = 10000 + rmin, ddmax, sharpe_x100.
         let inputs = vec![
             &env,
             acc_start,
             acc_end,
             U256::from_u128(&env, capital as u128),
-            U256::from_u32(&env, rmin_bps),
+            U256::from_u32(&env, rfloor as u32),
             U256::from_u32(&env, ddmax_bps),
+            U256::from_u32(&env, sharpe_x100),
         ];
         let verifier: Address = env.storage().instance().get(&DataKey::Verifier).unwrap();
         if !VerifierClient::new(&env, &verifier).verify(&proof, &inputs) {
@@ -339,6 +350,7 @@ impl Registry {
             capital,
             rmin_bps,
             ddmax_bps,
+            sharpe_x100,
             verified_at: env.ledger().timestamp(),
             ledger: env.ledger().sequence(),
         };
@@ -350,7 +362,7 @@ impl Registry {
         env.storage().persistent().set(&key, &t);
         env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
         Self::bump_instance(&env);
-        ClaimVerified { trader, index, from, to, capital, rmin_bps, ddmax_bps }.publish(&env);
+        ClaimVerified { trader, index, from, to, capital, rmin_bps, ddmax_bps, sharpe_x100 }.publish(&env);
         Ok(index)
     }
 

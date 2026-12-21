@@ -1,5 +1,5 @@
 // ProofOfAlpha - jour 4 : tests du circuit de performance.
-// Un historique de 16 periodes est construit, puis :
+// Deux historiques de 16 periodes (gagnant et perdant) sont construits, puis :
 //   - une declaration vraie doit donner une preuve valide ;
 //   - des declarations fausses ou des donnees trafiquees doivent etre refusees.
 // Usage : node scripts/day4_test.js <dossier>   (build ou artifacts)
@@ -35,9 +35,9 @@ async function accepts(input) {
   for (let t = 0; t < 16; t++) acc = h.nextAcc(acc, h.commitment(steps[t].position, steps[t].salt), prices[t]);
 
   const s = stats(steps, prices, capital);
-  console.log(`Historique : rendement ${Number(s.retBps) / 100} %, drawdown max ${Number(s.maxDdBps) / 100} %, levier respecte : ${s.levOk}`);
+  console.log(`Historique : rendement ${Number(s.retBps) / 100} %, drawdown max ${Number(s.maxDdBps) / 100} %, Sharpe par periode ${Number(s.sharpeX100) / 100}, levier respecte : ${s.levOk}`);
 
-  const claim = { rminBps: s.retBps, ddmaxBps: s.maxDdBps };
+  const claim = { rminBps: s.retBps, ddmaxBps: s.maxDdBps, sharpeX100: s.sharpeX100 };
   const base = { steps, prices, accStart: 0n, accEnd: acc, capital, ...claim };
   let fails = 0;
   const check = async (label, input, expected) => {
@@ -48,7 +48,7 @@ async function accepts(input) {
   };
 
   // 1. Declaration vraie, au plus juste
-  await check(`declaration vraie (rendement >= ${Number(claim.rminBps) / 100} %, drawdown <= ${Number(claim.ddmaxBps) / 100} %)`, circuitInput(base), true);
+  await check(`declaration vraie (rendement >= ${Number(claim.rminBps) / 100} %, drawdown <= ${Number(claim.ddmaxBps) / 100} %, Sharpe >= ${Number(claim.sharpeX100) / 100})`, circuitInput(base), true);
   // 2. Rendement exagere d'un point de base
   await check("rendement exagere de 0,01 %", circuitInput({ ...base, rminBps: claim.rminBps + 1n }), false);
   // 3. Drawdown sous-estime d'un point de base
@@ -67,6 +67,25 @@ async function accepts(input) {
   // 8. Drawdown declare au-dela de 100 %
   await check("drawdown declare au-dela de 100 %", circuitInput({ ...base, ddmaxBps: 10001n }), false);
 
+  // 9. Sharpe exagere de 0,01
+  await check("Sharpe exagere de 0,01", circuitInput({ ...base, sharpeX100: claim.sharpeX100 + 1n }), false);
+
+  // Historique perdant : memes periodes, positions inversees
+  const losing = steps.map((x) => ({ ...x, position: -x.position }));
+  let accL = 0n;
+  for (let t = 0; t < 16; t++) accL = h.nextAcc(accL, h.commitment(losing[t].position, losing[t].salt), prices[t]);
+  const sl = stats(losing, prices, capital);
+  console.log(`Historique perdant : rendement ${Number(sl.retBps) / 100} %, drawdown max ${Number(sl.maxDdBps) / 100} %`);
+  const lbase = { steps: losing, prices, accStart: 0n, accEnd: accL, capital, rminBps: sl.retBps, ddmaxBps: sl.maxDdBps, sharpeX100: 0n };
+  // 10. Perte prouvee honnetement
+  await check(`perte declaree honnetement (rendement >= ${Number(sl.retBps) / 100} %)`, circuitInput(lbase), true);
+  // 11. Perte maquillee en gain nul
+  await check("perte declaree comme rendement >= 0 %", circuitInput({ ...lbase, rminBps: 0n }), false);
+  // 12. Sharpe positif sur un historique perdant
+  await check("Sharpe positif sur un historique perdant", circuitInput({ ...lbase, sharpeX100: 1n }), false);
+  // 13. Declaration de drawdown seul (aucune contrainte de rendement ni de Sharpe)
+  await check("drawdown seul", circuitInput({ ...lbase, rminBps: -10000n }), true);
+
   // Preuve complete pour la declaration vraie, verifiee hors chaine
   console.log("Generation de la preuve Groth16...");
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(circuitInput(base), WASM, ZKEY);
@@ -76,7 +95,8 @@ async function accepts(input) {
   fs.writeFileSync(path.join(outDir, "perf_proof.json"), JSON.stringify(proof));
   fs.writeFileSync(path.join(outDir, "perf_public.json"), JSON.stringify(publicSignals));
   fs.writeFileSync(path.join(outDir, "perf_claim.json"), JSON.stringify({
-    rmin_bps: claim.rminBps.toString(), ddmax_bps: claim.ddmaxBps.toString(), capital: capital.toString(), acc_end: acc.toString(),
+    rmin_bps: claim.rminBps.toString(), ddmax_bps: claim.ddmaxBps.toString(), sharpe_x100: claim.sharpeX100.toString(),
+    capital: capital.toString(), acc_end: acc.toString(),
   }, null, 2));
   if (typeof globalThis.curve_bn128 !== "undefined") await globalThis.curve_bn128.terminate();
   console.log(fails === 0 ? "Tous les tests du circuit passent." : `${fails} test(s) en echec.`);

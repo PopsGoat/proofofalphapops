@@ -5,7 +5,8 @@
 //
 // Usage : node scripts/prove.js --registry <id> --trader <adresse> --secret <fichier>
 //         [--from 0] [--capital 2000000000] [--network testnet] [--out build/claim]
-//         [--rmin <pb>] [--ddmax <pb>]   (par defaut : les meilleures valeurs vraies)
+//         [--rmin <pb>] [--ddmax <pb>] [--sharpe <x100>]   (par defaut : les meilleures valeurs vraies)
+//         rmin peut etre negatif (perte) ; --rmin -10000 = aucune contrainte de rendement.
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
@@ -59,12 +60,14 @@ const g2 = (p) => be32(p[0][1]) + be32(p[0][0]) + be32(p[1][1]) + be32(p[1][0]);
 
   const s = stats(secret, prices, capital);
   if (!s.levOk) throw new Error("exposition superieure au capital : choisis un capital plus grand");
-  const rmin = BigInt(arg("rmin", s.retBps < 0n ? "0" : s.retBps.toString()));
+  const best = s.retBps < -10000n ? -10000n : s.retBps;
+  const rmin = BigInt(arg("rmin", best.toString()));
   const ddmax = BigInt(arg("ddmax", s.maxDdBps.toString()));
-  console.log(`Performance reelle : rendement ${Number(s.retBps) / 100} %, drawdown max ${Number(s.maxDdBps) / 100} %`);
-  console.log(`Declaration prouvee : rendement >= ${Number(rmin) / 100} %, drawdown <= ${Number(ddmax) / 100} %, capital ${capital}`);
+  const sharpe = BigInt(arg("sharpe", s.sharpeX100.toString()));
+  console.log(`Performance reelle : rendement ${Number(s.retBps) / 100} %, drawdown max ${Number(s.maxDdBps) / 100} %, Sharpe par periode ${Number(s.sharpeX100) / 100}`);
+  console.log(`Declaration prouvee : rendement >= ${Number(rmin) / 100} %, drawdown <= ${Number(ddmax) / 100} %, Sharpe >= ${Number(sharpe) / 100}, capital ${capital}`);
 
-  const input = circuitInput({ steps: secret, prices, accStart, accEnd, capital, rminBps: rmin, ddmaxBps: ddmax });
+  const input = circuitInput({ steps: secret, prices, accStart, accEnd, capital, rminBps: rmin, ddmaxBps: ddmax, sharpeX100: sharpe });
   console.log("Generation de la preuve Groth16 (quelques secondes)...");
   const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, WASM, ZKEY);
   const vkey = JSON.parse(fs.readFileSync(path.join(root, "artifacts/performance_vk.json"), "utf8"));
@@ -73,8 +76,8 @@ const g2 = (p) => be32(p[0][1]) + be32(p[0][0]) + be32(p[1][1]) + be32(p[1][0]);
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, "proof.json"), JSON.stringify({ a: g1(proof.pi_a), b: g2(proof.pi_b), c: g1(proof.pi_c) }) + "\n");
   fs.writeFileSync(path.join(out, "claim.json"), JSON.stringify({
-    from, capital: capital.toString(), rmin_bps: rmin.toString(), ddmax_bps: ddmax.toString(),
-    real_return_bps: s.retBps.toString(), real_maxdd_bps: s.maxDdBps.toString(),
+    from, capital: capital.toString(), rmin_bps: rmin.toString(), ddmax_bps: ddmax.toString(), sharpe_x100: sharpe.toString(),
+    real_return_bps: s.retBps.toString(), real_maxdd_bps: s.maxDdBps.toString(), real_sharpe_x100: s.sharpeX100.toString(),
   }, null, 2) + "\n");
   console.log(`Preuve verifiee hors chaine, ecrite dans ${out}/proof.json`);
   if (globalThis.curve_bn128) await globalThis.curve_bn128.terminate();

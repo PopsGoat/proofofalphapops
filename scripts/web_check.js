@@ -10,7 +10,7 @@
   const p = await r.profile(registry, trader);
   if (!p) throw new Error("trader non inscrit");
   console.log(`Trader inscrit, ${p.trader.count} engagements, ${p.trader.claims} declaration(s), periode ${p.epochSecs} s`);
-  p.claims.forEach((c, i) => console.log(`Declaration ${i} : engagements ${c.from}-${c.to}, rendement >= ${c.rmin_bps / 100} %, drawdown <= ${c.ddmax_bps / 100} %`));
+  p.claims.forEach((c, i) => console.log(`Declaration ${i} : engagements ${c.from}-${c.to}, rendement >= ${c.rmin_bps / 100} %, drawdown <= ${c.ddmax_bps / 100} %, Sharpe >= ${c.sharpe_x100 / 100}`));
   console.log("Premier prix :", p.commits[0].price.toString(), " dernier :", p.commits[p.commits.length - 1].price.toString());
   for (const c of p.claims) console.log(`Transaction de la declaration (ledger ${c.ledger}) :`, (await r.claimTx(registry, c)) ?? "introuvable");
 })().catch((e) => { console.error("ERREUR :", e.message); process.exit(1); });
