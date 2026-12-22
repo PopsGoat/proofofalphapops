@@ -1,8 +1,8 @@
 (function () {
-const { makeReader } = window.ProofOfAlphaReader;
+const { makeReader, friendlyError } = window.ProofOfAlphaReader;
 
 const S = window.StellarSdk;
-const reader = makeReader(S);
+const reader = makeReader(S, { retries: 2, concurrency: 2 });
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const DECIMALS = 7;
 const $ = (id) => document.getElementById(id);
@@ -35,50 +35,93 @@ function drawChart(commits, assets) {
     assets.map((a, k) => `<span style="color:${COLORS[k % 3]}">${esc(a.name)}</span>`).join(" · ");
 }
 
-async function load(registry, trader) {
-  $("status").textContent = "Reading the Stellar testnet…";
-  $("profile").hidden = true;
-  try {
-    const p = await reader.profile(registry, trader);
-    if (!p) { $("status").textContent = "This address is not registered in this registry."; return; }
-    $("p-trader").innerHTML = link(`account/${esc(trader)}`, esc(trader));
-    $("p-start").textContent = fmtTime(p.trader.start);
-    $("p-count").textContent = p.trader.count;
-    $("p-epoch").textContent = p.epochSecs + " s";
-    // Bandeau : donnees de demo (oracle simule) ou traders simules sur les vrais prix Reflector
-    $("banner").textContent = p.epochSecs < 120
-      ? `Demo data (simulated oracle, ${p.epochSecs}-second periods)`
-      : `Simulated trader: paper trading on real Reflector prices (${p.epochSecs / 60}-minute periods)`;
-    $("p-seed").innerHTML = p.seedOk
-      ? `<span class="badge" title="The hash chain starts from Poseidon(sha256(address)), so another account cannot replay this trader's proofs">verified</span>`
-      : `<span style="color:#f85149">mismatch</span>`;
-
-    const claimsHtml = await Promise.all(p.claims.map(async (c, i) => {
-      const tx = await reader.claimTx(registry, c);
-      return `<div class="claim">
-        <div class="badge">Verified on-chain by zero-knowledge proof · claim #${i}</div>
-        <div class="big">
-          ${Number(c.rmin_bps) > -10000 ? `<div>≥ ${fmtPct(c.rmin_bps)}<small>return</small></div>` : ""}
-          <div>≤ ${fmtPct(c.ddmax_bps)}<small>max drawdown</small></div>
-          ${Number(c.sharpe_x100) > 0 ? `<div>≥ ${(Number(c.sharpe_x100) / 100).toFixed(2)}<small>Sharpe per period</small></div>` : ""}
-          <div>${fmtUsd(c.capital)}<small>capital (gross exposure never above it)</small></div>
-        </div>
-        <div class="muted">Commitments #${c.from} to #${c.to} · verified ${fmtTime(c.verified_at)} UTC
-        ${tx ? " · transaction " + link(`tx/${tx}`, short(tx)) : ""}</div>
-      </div>`;
-    }));
-    $("claims").innerHTML = claimsHtml.join("") || `<p class="muted">No verified claim yet.</p>`;
-
-    drawChart(p.commits, p.assets);
-    $("commits").innerHTML = p.commits.map((c, i) =>
-      `<tr><td>${i}</td><td>${fmtTime(c.price_time)}</td><td>${c.prices.map((v, k) => `${esc(p.assets[k].name)} ${fmtPrice(v)}`).join(" · ")}</td><td class="muted">hidden</td>
-       <td class="mono" title="${esc(c.commitment)}">${short(c.commitment.toString())}</td></tr>`).join("");
-
-    $("status").innerHTML = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet.`;
-    $("profile").hidden = false;
-  } catch (e) {
-    $("status").textContent = "Could not read the registry: " + e.message;
+const LIVE_ATTEMPTS = 3;
+const LIVE_DELAYS_MS = [0, 3000, 8000];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let snapshot = null; // web/snapshot.json, lu une fois
+async function getSnapshot() {
+  if (snapshot === null) {
+    try { snapshot = await (await fetch("snapshot.json", { cache: "no-store" })).json(); } catch (e) { snapshot = false; }
   }
+  return snapshot || null;
+}
+
+// Profil tire du snapshot (meme forme que reader.profile), ou null s'il n'y est pas
+function profileFromSnapshot(snap, registry, trader) {
+  let t = null, epochSecs, assets;
+  if (snap.registry === registry) { t = snap.traders.find((x) => x.address === trader); epochSecs = snap.epoch_secs; assets = snap.assets; }
+  else if (snap.demo && snap.demo.registry === registry && snap.demo.address === trader) { t = snap.demo; epochSecs = snap.demo.epoch_secs; assets = snap.demo.assets; }
+  if (!t) return null;
+  return { trader: { start: t.registered_at, count: t.commitments }, epochSecs, assets, commits: t.commits, claims: t.claims, seedOk: t.seed_ok };
+}
+
+function render(registry, trader, p, source) {
+  $("p-trader").innerHTML = link(`account/${esc(trader)}`, esc(trader));
+  $("p-start").textContent = fmtTime(p.trader.start);
+  $("p-count").textContent = p.trader.count;
+  $("p-epoch").textContent = p.epochSecs + " s";
+  // Bandeau : donnees de demo (oracle simule) ou traders simules sur les vrais prix Reflector
+  $("banner").textContent = p.epochSecs < 120
+    ? `Demo data (simulated oracle, ${p.epochSecs}-second periods)`
+    : `Simulated trader: paper trading on real Reflector prices (${p.epochSecs / 60}-minute periods)`;
+  $("p-seed").innerHTML = p.seedOk
+    ? `<span class="badge" title="The hash chain starts from Poseidon(sha256(address)), so another account cannot replay this trader's proofs">verified</span>`
+    : `<span style="color:#f85149">mismatch</span>`;
+  $("claims").innerHTML = p.claims.map((c, i) => `<div class="claim">
+      <div class="badge">Verified on-chain by zero-knowledge proof · claim #${i}</div>
+      <div class="big">
+        ${Number(c.rmin_bps) > -10000 ? `<div>≥ ${fmtPct(c.rmin_bps)}<small>return</small></div>` : ""}
+        <div>≤ ${fmtPct(c.ddmax_bps)}<small>max drawdown</small></div>
+        ${Number(c.sharpe_x100) > 0 ? `<div>≥ ${(Number(c.sharpe_x100) / 100).toFixed(2)}<small>Sharpe per period</small></div>` : ""}
+        <div>${fmtUsd(c.capital)}<small>capital (gross exposure never above it)</small></div>
+      </div>
+      <div class="muted">Commitments #${c.from} to #${c.to} · verified ${fmtTime(c.verified_at)} UTC
+      ${c.tx ? " · transaction " + link(`tx/${c.tx}`, short(c.tx)) : ""}</div>
+    </div>`).join("") || `<p class="muted">No verified claim yet.</p>`;
+
+  drawChart(p.commits, p.assets);
+  $("commits").innerHTML = p.commits.map((c, i) =>
+    `<tr><td>${i}</td><td>${fmtTime(c.price_time)}</td><td>${c.prices.map((v, k) => `${esc(p.assets[k].name)} ${fmtPrice(v)}`).join(" · ")}</td><td class="muted">hidden</td>
+     <td class="mono" title="${esc(c.commitment)}">${short(c.commitment.toString())}</td></tr>`).join("");
+
+  const reg = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet`;
+  if (source.live) {
+    $("snapbar").hidden = true;
+    $("status").innerHTML = `${reg} · live read.`;
+  } else {
+    $("snaptext").textContent = `Snapshot taken at ${source.at.replace("T", " ").slice(0, 16)} UTC - the live RPC is busy`;
+    $("snapbar").hidden = false;
+    $("status").innerHTML = `${reg} · on-chain data saved by npm run snapshot; every transaction link can be checked on stellar.expert.`;
+  }
+  $("profile").hidden = false;
+}
+
+async function load(registry, trader) {
+  $("profile").hidden = true;
+  $("snapbar").hidden = true;
+  let lastError = null;
+  for (let i = 0; i < LIVE_ATTEMPTS; i++) {
+    $("status").textContent = `Reading the Stellar testnet live (attempt ${i + 1} of ${LIVE_ATTEMPTS})…`;
+    await sleep(LIVE_DELAYS_MS[i]);
+    try {
+      const p = await reader.profile(registry, trader);
+      if (!p) { $("status").textContent = "This address is not registered in this registry."; return; }
+      const saved = profileFromSnapshot((await getSnapshot()) || { traders: [] }, registry, trader);
+      for (const [k, c] of p.claims.entries()) {
+        // Un hash introuvable en direct (evenements de plus de 7 jours) est repris du snapshot
+        c.tx = (await reader.claimTx(registry, c, trader)) || (saved && saved.claims[k] && saved.claims[k].tx) || null;
+      }
+      return render(registry, trader, p, { live: true });
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  const snap = await getSnapshot();
+  const p = snap && profileFromSnapshot(snap, registry, trader);
+  if (p) return render(registry, trader, p, { live: false, at: snap.generated_at });
+  $("status").textContent = friendlyError(lastError) + " Please try again in a minute.";
+  $("snaptext").textContent = "No saved snapshot for this trader.";
+  $("snapbar").hidden = false;
 }
 
 async function init() {
@@ -89,7 +132,11 @@ async function init() {
       const demo = await (await fetch("../deployments/demo.json")).json();
       registry = registry || demo.registry;
       trader = trader || demo.trader;
-    } catch (e) { /* page ouverte hors du repo : saisie manuelle */ }
+    } catch (e) {
+      // site publie sans deployments/ : le snapshot donne la demo
+      const snap = await getSnapshot();
+      if (snap && snap.demo) { registry = registry || snap.demo.registry; trader = trader || snap.demo.address; }
+    }
   }
   $("registry").value = registry || "";
   $("trader").value = trader || "";
@@ -97,6 +144,7 @@ async function init() {
     ev.preventDefault();
     load($("registry").value.trim(), $("trader").value.trim());
   });
+  $("retry").addEventListener("click", () => load($("registry").value.trim(), $("trader").value.trim()));
   if (registry && trader) load(registry, trader);
   else $("status").textContent = "Enter a registry contract and a trader address.";
 }

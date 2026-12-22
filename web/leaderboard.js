@@ -1,6 +1,7 @@
 (function () {
 const S = window.StellarSdk;
-const reader = window.ProofOfAlphaReader.makeReader(S);
+const R = window.ProofOfAlphaReader;
+const reader = R.makeReader(S, { retries: 2, concurrency: 2 });
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -8,6 +9,17 @@ const short = (h) => (h.length > 20 ? h.slice(0, 8) + "…" + h.slice(-6) : h);
 const link = (path, text) => `<a href="${EXPLORER}/${path}" target="_blank" rel="noopener">${text}</a>`;
 const pct = (bps) => (Number(bps) / 100).toFixed(2) + " %";
 const time = (s) => (s ? new Date(Number(s) * 1000).toISOString().replace("T", " ").slice(0, 16) : "-");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LIVE_ATTEMPTS = 3;
+const LIVE_DELAYS_MS = [0, 3000, 8000];
+
+let snapshot = null; // web/snapshot.json, lu une fois
+async function getSnapshot() {
+  if (snapshot === null) {
+    try { snapshot = await (await fetch("snapshot.json", { cache: "no-store" })).json(); } catch (e) { snapshot = false; }
+  }
+  return snapshot || null;
+}
 
 function claimText(c) {
   if (!c) return "-";
@@ -18,28 +30,70 @@ function claimText(c) {
   return parts.join(", ");
 }
 
-async function load(registry, names) {
-  $("status").textContent = "Reading the Stellar testnet…";
-  $("board").hidden = true;
-  try {
-    const rows = await reader.leaderboard(registry, names);
-    const profileUrl = (r) => `index.html?registry=${encodeURIComponent(registry)}&trader=${encodeURIComponent(r.address)}`;
-    const label = (r) => `${r.name ? `<a href="${profileUrl(r)}"><b>${esc(r.name)}</b></a><br>` : ""}<a class="mono" href="${profileUrl(r)}">${short(r.address)}</a>`;
-    $("rows").innerHTML = rows.map((r, i) => `<tr>
-      <td>${i + 1}</td><td>${label(r)}</td><td>${r.commitments}</td>
-      <td>${esc(claimText(r.lastClaim))}${r.lastClaim && r.lastClaim.tx ? "<br>" + link(`tx/${r.lastClaim.tx}`, short(r.lastClaim.tx)) : ""}</td>
-      <td><span class="pill ${r.badge.kind}">${esc(r.badge.text)}</span>${r.seedOk ? "" : ' <span style="color:#f85149">chain mismatch</span>'}</td>
-      <td>${time(r.nextCommit)}</td><td><a href="${profileUrl(r)}">View profile</a></td></tr>`).join("") || `<tr><td colspan="7" class="muted">No trader registered yet.</td></tr>`;
-    const all = rows.flatMap((r) => r.claims.map((c) => ({ r, c })));
-    $("claims").innerHTML = all.map(({ r, c }) => `<tr><td>${esc(r.name || short(r.address))}</td><td>#${c.from} to #${c.to}</td>
-      <td>${Number(c.rmin_bps) > -10000 ? "≥ " + pct(c.rmin_bps) : "-"}</td><td>≤ ${pct(c.ddmax_bps)}</td>
-      <td>${Number(c.sharpe_x100) > 0 ? "≥ " + (Number(c.sharpe_x100) / 100).toFixed(2) : "-"}</td>
-      <td>${c.tx ? link(`tx/${c.tx}`, short(c.tx)) : "-"}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No verified claim yet. The first claims come after 16 commitments (about 2 h 40 with 10-minute periods).</td></tr>`;
-    $("status").innerHTML = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet · ${rows.length} traders · read ${new Date().toISOString().slice(11, 16)} UTC`;
-    $("board").hidden = false;
-  } catch (e) {
-    $("status").textContent = "Could not read the registry: " + e.message;
+// Lignes du classement a partir du snapshot (meme forme que reader.leaderboard)
+function rowsFromSnapshot(snap, names) {
+  const b = R.makeReader(S); // seulement pour badgeOf
+  return R.sortRows(snap.traders.map((t) => ({
+    address: t.address, name: names[t.address] || t.name, commitments: t.commitments, lastCommitTime: t.last_commit_time,
+    nextCommit: null, epochSecs: snap.epoch_secs, claims: t.claims, lastClaim: t.last_claim, seedOk: t.seed_ok,
+    badge: b.badgeOf(t.last_claim),
+  })));
+}
+
+function render(registry, rows, source) {
+  const profileUrl = (r) => `index.html?registry=${encodeURIComponent(registry)}&trader=${encodeURIComponent(r.address)}`;
+  const label = (r) => `${r.name ? `<a href="${profileUrl(r)}"><b>${esc(r.name)}</b></a><br>` : ""}<a class="mono" href="${profileUrl(r)}">${short(r.address)}</a>`;
+  $("rows").innerHTML = rows.map((r, i) => `<tr>
+    <td>${i + 1}</td><td>${label(r)}</td><td>${r.commitments}</td>
+    <td>${esc(claimText(r.lastClaim))}${r.lastClaim && r.lastClaim.tx ? "<br>" + link(`tx/${r.lastClaim.tx}`, short(r.lastClaim.tx)) : ""}</td>
+    <td><span class="pill ${r.badge.kind}">${esc(r.badge.text)}</span>${r.seedOk ? "" : ' <span style="color:#f85149">chain mismatch</span>'}</td>
+    <td>${r.nextCommit ? time(r.nextCommit) : "-"}</td><td><a href="${profileUrl(r)}">View profile</a></td></tr>`).join("")
+    || `<tr><td colspan="7" class="muted">No trader registered yet.</td></tr>`;
+  const all = rows.flatMap((r) => r.claims.map((c) => ({ r, c })));
+  $("claims").innerHTML = all.map(({ r, c }) => `<tr><td>${esc(r.name || short(r.address))}</td><td>#${c.from} to #${c.to}</td>
+    <td>${Number(c.rmin_bps) > -10000 ? "≥ " + pct(c.rmin_bps) : "-"}</td><td>≤ ${pct(c.ddmax_bps)}</td>
+    <td>${Number(c.sharpe_x100) > 0 ? "≥ " + (Number(c.sharpe_x100) / 100).toFixed(2) : "-"}</td>
+    <td>${c.tx ? link(`tx/${c.tx}`, short(c.tx)) : "-"}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="muted">No verified claim yet. The first claims come after 16 commitments (about 2 h 40 with 10-minute periods).</td></tr>`;
+  const reg = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet · ${rows.length} traders`;
+  if (source.live) {
+    $("snapbar").hidden = true;
+    $("status").innerHTML = `${reg} · live read at ${new Date().toISOString().slice(11, 16)} UTC`;
+  } else {
+    $("snaptext").textContent = `Snapshot taken at ${source.at.replace("T", " ").slice(0, 16)} UTC - the live RPC is busy`;
+    $("snapbar").hidden = false;
+    $("status").innerHTML = `${reg} · on-chain data saved by npm run snapshot; every transaction link can be checked on stellar.expert`;
   }
+  $("board").hidden = false;
+}
+
+async function load(registry, names) {
+  $("board").hidden = true;
+  $("snapbar").hidden = true;
+  let lastError = null;
+  for (let i = 0; i < LIVE_ATTEMPTS; i++) {
+    $("status").textContent = `Reading the Stellar testnet live (attempt ${i + 1} of ${LIVE_ATTEMPTS})…`;
+    await sleep(LIVE_DELAYS_MS[i]);
+    try {
+      const rows = await reader.leaderboard(registry, names);
+      // Un hash introuvable en direct (evenements de plus de 7 jours) est repris du snapshot
+      const snap = await getSnapshot();
+      if (snap && snap.registry === registry) {
+        for (const r of rows) {
+          const t = snap.traders.find((x) => x.address === r.address);
+          if (t) r.claims.forEach((c, k) => { if (!c.tx && t.claims[k]) c.tx = t.claims[k].tx; });
+        }
+      }
+      return render(registry, rows, { live: true });
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  const snap = await getSnapshot();
+  if (snap && snap.registry === registry) return render(registry, rowsFromSnapshot(snap, names), { live: false, at: snap.generated_at });
+  $("status").textContent = R.friendlyError(lastError) + " Please try again in a minute.";
+  $("snaptext").textContent = "No saved snapshot for this registry.";
+  $("snapbar").hidden = false;
 }
 
 async function init() {
@@ -50,9 +104,13 @@ async function init() {
     const bots = await (await fetch("../deployments/bots.json")).json();
     registry = registry || bots.registry;
     (bots.traders || []).forEach((t) => { names[t.address] = t.name; });
-  } catch (e) { /* page ouverte hors du repo : saisie manuelle */ }
+  } catch (e) {
+    const snap = await getSnapshot(); // site publie sans deployments/ : le snapshot donne le registre
+    if (snap) { registry = registry || snap.registry; snap.traders.forEach((t) => { if (t.name) names[t.address] = t.name; }); }
+  }
   $("registry").value = registry || "";
   $("lookup").addEventListener("submit", (ev) => { ev.preventDefault(); load($("registry").value.trim(), names); });
+  $("retry").addEventListener("click", () => load($("registry").value.trim(), names));
   if (registry) load(registry, names);
   else $("status").textContent = "Enter a registry contract.";
 }

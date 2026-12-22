@@ -6,6 +6,34 @@ A trader commits to their positions on a portfolio of three assets (XLM, BTC, ET
 
 Built for [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail). Everything runs on the Stellar testnet (Protocol 30).
 
+**Live leaderboard:** [https://popsgoat.github.io/proofofalphapops/web/leaderboard.html](https://popsgoat.github.io/proofofalphapops/web/leaderboard.html) (four simulated traders on the Reflector testnet oracle). If the public testnet RPC is busy, the page shows a snapshot of the same on-chain data, with its date, instead of an empty page.
+
+## Quick start for judges
+
+Requirements: **Node.js 22**, **Rust** (stable) with `rustup target add wasm32v1-none`, and **Stellar CLI 30.0.1** (`cargo install --locked stellar-cli@30.0.1`; on Linux it needs `libdbus-1-dev libudev-dev pkg-config`). circom is **not** needed: the compiled circuit and proving key are in `artifacts/`. No key or environment variable is needed: the scripts create throwaway testnet accounts with friendbot. Full Windows/WSL setup in [SETUP.md](SETUP.md).
+
+```
+git clone https://github.com/PopsGoat/proofofalphapops.git
+cd proofofalphapops
+npm ci
+cargo test          # 25 contract tests
+npm run demo        # about 6 minutes on testnet: deploy, 16 commitments, proof verified on-chain, 2 attacks rejected
+npm run web         # http://localhost:8080/web/ (profile) and http://localhost:8080/web/leaderboard.html
+```
+
+Expected end of `npm run demo` (exit code 0): one verified claim (`Declaration n. 0 verifiee : rendement >= 9.31 %, drawdown <= 0.51 %, Sharpe par periode >= 1.18`) and two `Error(Contract, #9)` lines, the overstated return and the copier replay being rejected. Every contract ID and transaction hash is then in `deployments/demo.json`. More commands in [AGENTS.md](AGENTS.md).
+
+## Limits and honest claims
+
+- **Paper trading only.** Positions are declared and committed in real time; they are not orders executed at a broker. The proof shows what a declared portfolio would have done at the recorded prices.
+- **A badge is about one window.** A verified claim proves a result over one window of 16 commitments. It does not prove skill or a statistical edge.
+- **The Sharpe ratio is indicative.** It is computed per period on the 15 PnL values of a window (no risk-free rate, not annualized). With 15 observations it is a rough indicator, not a precise statistic.
+- **Prices come from the Reflector testnet oracle.** The registry reads them itself (SEP-40), but they are the oracle's testnet prices, not a guarantee of the exact market price. The oracle publishes with a delay, and the registry accepts a price up to about one period old, so the lag is bounded by about one period (see below).
+- **Trusted setup by one person.** The Groth16 setup was done locally by a single person. Fine for a demo, not for production (a multi-party ceremony would be needed).
+- **The trader chooses the claimed windows.** A trader could prove only their best window. The registry keeps every commitment and every claim with its window, so this choice is visible.
+- **The bots are examples.** `momentum`, `meanrev`, `buyhold` and `random` are simulated traders used to demonstrate the product.
+- **The one-command demo uses a demo oracle** whose admin sets the prices, so it can be replayed in minutes. The bots use the real Reflector testnet oracle.
+
 ## The problem
 
 Signal sellers, traders raising capital and prop-firm candidates prove their performance with screenshots or CSV exports. Those are easy to fake. Showing the real trades gives the strategy away, so good traders don't. Existing ZK track-record projects prove statistics on a trade log **uploaded after the fact**, so the trader can still fabricate or cherry-pick the log.
@@ -37,13 +65,13 @@ Public: the trader's address, the commitments, the prices, the claim. Private: e
 ## Run the demo (one command)
 
 ```
-npm install
+npm ci
 npm run demo
 ```
 
 In about 6 minutes on the testnet, the script deploys the demo oracle, the verifier and the registry, registers a trader who commits secret positions on XLM, BTC and ETH every 20-second period for 16 periods, generates the ZK proof of the resulting performance (return, drawdown, Sharpe) and gets it verified by the registry. It then checks two attacks: the same proof with a return overstated by 0.01 % is rejected, and a copier who mirrored every commitment in real time cannot replay the proof.
 
-Requirements: Node 22, Rust with the `wasm32v1-none` target, Stellar CLI 30.0.1 (see [SETUP.md](SETUP.md)). **circom is not needed**: the compiled circuit and proving key are in `artifacts/`.
+Requirements: see [Quick start for judges](#quick-start-for-judges).
 
 Then look at the result in the browser:
 
@@ -56,13 +84,13 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 <!-- deployments:start -->
 ## Testnet deployments
 
-**One-command demo** (`npm run demo`, 2026-12-21):
+**One-command demo** (`npm run demo`, 2026-12-22):
 
-- Registry: [`CBOH7WRRUCB3HGMPUMFIZ3OOQFUTZE26AVQLU27Y5TVFHMK3KWOW4FII`](https://stellar.expert/explorer/testnet/contract/CBOH7WRRUCB3HGMPUMFIZ3OOQFUTZE26AVQLU27Y5TVFHMK3KWOW4FII)
-- Verifier (performance circuit): [`CDIN5MRP6INKRZP7V5WHN2GOPNDSR7IJUCTJC2LHPYWN62VXUBPHIUXZ`](https://stellar.expert/explorer/testnet/contract/CDIN5MRP6INKRZP7V5WHN2GOPNDSR7IJUCTJC2LHPYWN62VXUBPHIUXZ)
-- Demo oracle: [`CB2UGBHSRANRHEKJOMDUYYQKA6SUR7AD4RUV3FDORTLOEULB2AN55IKE`](https://stellar.expert/explorer/testnet/contract/CB2UGBHSRANRHEKJOMDUYYQKA6SUR7AD4RUV3FDORTLOEULB2AN55IKE)
+- Registry: [`CCRYWJBO5JQ64NAM7C4C5DDGT3MWAF5W7K3FFFOHUQXZG3JGZBURQ5UO`](https://stellar.expert/explorer/testnet/contract/CCRYWJBO5JQ64NAM7C4C5DDGT3MWAF5W7K3FFFOHUQXZG3JGZBURQ5UO)
+- Verifier (performance circuit): [`CCGO4ZZ323PGO5FVGZFYS3PBEX42IYQ7XR7N2NR4F7TV6HP3KH6IRHIG`](https://stellar.expert/explorer/testnet/contract/CCGO4ZZ323PGO5FVGZFYS3PBEX42IYQ7XR7N2NR4F7TV6HP3KH6IRHIG)
+- Demo oracle: [`CCLUAQASFW4BIRFB2FJKSWPWMJYUF6XEDVOETV7SWPXE53ENNDOZJCBX`](https://stellar.expert/explorer/testnet/contract/CCLUAQASFW4BIRFB2FJKSWPWMJYUF6XEDVOETV7SWPXE53ENNDOZJCBX)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`f0841240…57243d15`](https://stellar.expert/explorer/testnet/tx/f0841240651843b21035120b6c81d4cb5041cbaec0cf190d02700efb57243d15)
+- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`b1327297…3fe3ecec`](https://stellar.expert/explorer/testnet/tx/b13272973ccbcad3d3d68e0818a2decd9ca895e3d9b0e5e24fd07cce3fe3ecec)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 - Copier `GA2DXZRIU3UHALLZF4U4ANEM2TOP52KELXOWKG2PTBK6L3SXDC3QYEET` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (`Error(Contract, #9)`, InvalidProof)
 
@@ -92,13 +120,15 @@ Every transaction hash (registration, each commitment, each claim) is in `deploy
 
 The bots are simulated traders (paper trading on real Reflector prices, positions declared in real time) used to demonstrate the product. A badge proves a result over a window of 16 commitments.
 
+The bots will be stopped on 28 December 2026. Their commitments and verified proofs stay on-chain in the frozen registry, and the leaderboard keeps showing them.
+
 ```
 npm run bots          # start the 4 bots (nohup + setsid), deploys the frozen version once if needed
 npm run bots:status   # table of commitments, claims and next period, also written to bots/status.json
 npm run bots:stop
 ```
 
-**Leaderboard.** `npm run web`, then open http://localhost:8080/web/leaderboard.html: every trader registered in the frozen registry (read from its on-chain directory, `trader_count` / `trader_at`), with commitments, the last verified claim and its transaction, a badge (positive return proven, loss proven, drawdown only, no claim yet) and the next period. Positions never appear: the registry does not have them. `node scripts/leaderboard_check.js` prints the same table in the terminal. `.github/workflows/pages.yml` can publish both pages on GitHub Pages; it only runs by hand (Actions, then Pages, then Run workflow, after choosing GitHub Actions as the source in Settings, Pages).
+**Leaderboard.** `npm run web`, then open http://localhost:8080/web/leaderboard.html: every trader registered in the frozen registry (read from its on-chain directory, `trader_count` / `trader_at`), with commitments, the last verified claim and its transaction, a badge (positive return proven, loss proven, drawdown only, no claim yet) and the next period. Positions never appear: the registry does not have them. `node scripts/leaderboard_check.js` prints the same table in the terminal. The published copy is at [https://popsgoat.github.io/proofofalphapops/web/leaderboard.html](https://popsgoat.github.io/proofofalphapops/web/leaderboard.html). When the public testnet RPC is busy, both pages try a live read three times, then show `web/snapshot.json` with a banner giving its date and a **Retry live** button. `npm run snapshot` refreshes that file with read-only calls (simulations and events, no key), and `npm run snapshot_check` checks its format (also run by CI). `.github/workflows/pages.yml` can publish both pages on GitHub Pages; it only runs by hand (Actions, then Pages, then Run workflow, after choosing GitHub Actions as the source in Settings, Pages).
 
 Secrets (positions and salts) stay in `.trader/<bot>/`, git-ignored, with rotating backups; logs in `logs/<bot>.log` never print positions. After a restart a bot reloads its state from the registry and never commits twice in one period. The bots need a machine that stays on: on Windows with WSL, run `powercfg /change standby-timeout-ac 0` and `powercfg /change hibernate-timeout-ac 0` in an administrator PowerShell, keep the PC on mains power and keep a WSL terminal open.
 
@@ -115,9 +145,10 @@ Secrets (positions and salts) stay in `.trader/<bot>/`, git-ignored, with rotati
 | `scripts/trader.js` | Trader tool: `commit <xlm,btc,eth>` creates the salt and commitment, keeps secrets in `.trader/` (git-ignored). |
 | `scripts/prove.js` | Reads prices and accumulators from the registry, computes return and drawdown, generates the proof in contract format. |
 | `scripts/demo.sh` | The one-command testnet demo. |
+| `scripts/snapshot.js`, `scripts/snapshot_check.js` | Read-only snapshot of the frozen registry for the web pages, and its format check. |
 | `scripts/live_reflector.sh` | Live session with the Reflector oracle on XLM, BTC and ETH and a momentum strategy: 16 periods of 10 minutes. |
 | `bots/` | Four persistent bots (momentum, mean reversion, buy-and-hold, random) on the frozen Reflector deployment. |
-| `web/` | Static profile page and leaderboard (`npm run web`). |
+| `web/` | Static profile page and leaderboard (`npm run web`), with `snapshot.json` as a fallback when the RPC is busy. |
 | `fixtures/`, `deployments/` | Test vectors, proofs, and the record of every testnet deployment. |
 
 ## Tests
@@ -136,20 +167,16 @@ What the tests cover:
 
 Costs measured in tests: about 3.7 M CPU instructions per commitment (three oracle reads and a 5-input Poseidon) and about 34 M per `verify_claim`, well inside Soroban limits.
 
-## What is mocked or limited (honest list)
+## More details on the limits
 
-- **Declared positions, not broker fills.** The proof covers positions committed in real time, not trades executed at a broker. That is exactly the signal-seller use case, and it is already impossible to fake after the fact.
-- **Demo oracle in the one-command demo.** Its admin sets the prices so judges can replay the demo in minutes. The live session uses the real Reflector testnet oracle.
 - **Oracle lag.** The registry records the oracle's latest price, which reflects the market with a short delay (Reflector publishes every 5 minutes, and a price may be up to one period old). A trader who watches another market live could exploit that delay. Limiting the price age to one period, with periods of at least twice the oracle's update interval (10 minutes with Reflector), reduces the edge but does not remove it. Recording the entry price as the first oracle update *after* the commitment would close it (roadmap).
-- **Local trusted setup.** The Groth16 setup was done by one person. Fine for a demo, not for production (a multi-party ceremony would be needed).
-- **Window selection.** A trader could prove only their best 16-period window. The registry keeps every commitment and every claim with its window, so cherry-picking is visible.
 - **Multiple accounts.** A trader could run several accounts and show the best one. Account age and the full claim history are public; a stake or an identity layer is future work.
 - **Three fixed assets, whole lots.** The portfolio is XLM, BTC and ETH, positions are whole lots between -32,768 and 32,767 (lot sizes are set per asset when the registry is deployed), and the leverage limit is a gross exposure of 1× the declared capital.
 - **Sharpe is per period, on 15 observations.** The circuit compares the mean of the 15 per-period PnL values of a window with their standard deviation (no risk-free rate, not annualized). With so few observations it is a rough indicator, not a precise statistic. Any Sharpe claim also requires a strictly positive total PnL (S >= 1), which rules out the 0/0 case: an inactive portfolio cannot claim a Sharpe ratio.
 
 ## Roadmap
 
-Entry price taken from the first oracle update after each commitment (SEP-40 `price(asset, timestamp)`), a configurable list of assets, N = 32 periods, chained claims covering a trader's whole history, recursive aggregation of windows, and a hosted version of the profile page.
+Entry price taken from the first oracle update after each commitment (SEP-40 `price(asset, timestamp)`), a configurable list of assets, N = 32 periods, chained claims covering a trader's whole history, and recursive aggregation of windows.
 
 ## License
 

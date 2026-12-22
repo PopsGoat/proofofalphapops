@@ -28,7 +28,7 @@ jobs:
       - name: Assemble the static site
         run: |
           mkdir -p _site/web/vendor _site/deployments
-          cp web/*.html web/*.js web/*.css _site/web/
+          cp web/*.html web/*.js web/*.css web/snapshot.json _site/web/
           cp node_modules/@stellar/stellar-sdk/dist/stellar-sdk.min.js _site/web/vendor/
           cp deployments/demo.json deployments/bots.json _site/deployments/
           printf '<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=web/leaderboard.html"><a href="web/leaderboard.html">ProofOfAlpha leaderboard</a>\n' > _site/index.html
