@@ -1,5 +1,7 @@
 :root { --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --ok: #3fb950; --line: #30363d; }
 * { box-sizing: border-box; }
+/* Un element cache par l'attribut hidden le reste, meme si une classe lui donne un display (ex. .snapbar en flex) */
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header, main, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
 header { padding-top: 32px; }
@@ -34,5 +36,7 @@ form.one { grid-template-columns: 1fr auto; }
 .pill.dd { color: var(--accent); border-color: var(--accent); }
 .pill.none { color: var(--muted); }
 .banner { background: #3d2e00; border: 1px solid #9e6a03; color: #f2cc60; border-radius: 6px; padding: 8px 12px; font-size: 14px; font-weight: 600; }
-.snapbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.snapbar { margin-top: 12px; }
+/* La barre ne prend une mise en page que lorsqu'elle est affichee (repli sur le snapshot) */
+.snapbar:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .snapbar button { padding: 6px 12px; }
