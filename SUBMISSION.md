@@ -7,7 +7,7 @@
 
 ## Problem
 
-Signal sellers, traders raising capital and prop-firm candidates prove their performance with screenshots or CSV exports, which are easy to fake. Showing the real trades gives the strategy away. Existing ZK track-record projects prove statistics on a trade log uploaded after the fact, so the log itself can still be fabricated or cherry-picked.
+Signal sellers, traders raising capital and prop-firm candidates prove their performance with screenshots or CSV exports, which are easy to fake. Showing the real trades gives the strategy away. A ZK proof on a log uploaded after the fact cannot show that the log was not edited or cherry-picked. Here, each commitment is dated on-chain before its outcome is known.
 
 ## Solution
 
@@ -18,6 +18,11 @@ The trader commits to their positions on XLM, BTC and ETH in real time on Stella
 - Stellar's native BN254 and Poseidon host functions make on-chain Groth16 verification affordable: about 34 M CPU instructions per `verify_claim` and about 3.7 M per commitment (three oracle reads and a Poseidon hash).
 - Reflector provides SEP-40 prices on testnet, so the contract anchors the data itself instead of trusting an uploaded log.
 - Soroban storage keeps every commitment and claim public, so a claim can be checked by anyone without trusting the trader or a server.
+
+## Who it is for and what comes next
+
+- **Who it is for:** signal sellers who want subscribers to check a record before paying, traders raising capital, prop-firm candidates, and copy-trading communities that need to screen the traders they follow.
+- **Possible next steps (not built yet):** a mainnet deployment, a multi-party trusted-setup ceremony, an attestation that the declared positions were executed at a broker, and more assets.
 
 ## Architecture (5 lines)
 
@@ -32,11 +37,11 @@ The trader commits to their positions on XLM, BTC and ETH in real time on Stella
 - Registry (frozen, used by the four bots): [`CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF`](https://stellar.expert/explorer/testnet/contract/CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF)
 - Groth16 verifier: [`CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL`](https://stellar.expert/explorer/testnet/contract/CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL)
 - Reflector testnet oracle (CEX & DEX): [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)
-- Four simulated traders (momentum, mean reversion, buy-and-hold, random) commit every 10 minutes on real Reflector testnet prices and prove a claim after each block of 16 commitments. As of the snapshot of 22 December 2026, 01:36 UTC, they had about 70 commitments each and 16 verified claims in total.
+- Four simulated traders (momentum, mean reversion, buy-and-hold, random) commit every 10 minutes on Reflector testnet oracle prices and prove a claim after each block of 16 commitments. As of the snapshot of 22 December 2026, 01:36 UTC, they had about 70 commitments each and 16 verified claims in total.
 - Three verified claims, taken from `web/snapshot.json` (read from the chain) and checked on the RPC as successful `verify_claim` calls to the frozen registry:
-  - `momentum`, commitments 0 to 15, return >= 1.46 %, drawdown <= 0.34 %, Sharpe >= 0.25: [`fa6bbe3da36d2940db6d5f2168559c262c0d2af871c7145ea734a5ff1b60f34e`](https://stellar.expert/explorer/testnet/tx/fa6bbe3da36d2940db6d5f2168559c262c0d2af871c7145ea734a5ff1b60f34e)
+  - `buyhold`, commitments 48 to 63, return >= 0.17 %, drawdown <= 0.26 %, Sharpe >= 0.10: [`a4154a8d805d751ab5975c31ea95c1868147309992ecf133d8d43ee05c15c92b`](https://stellar.expert/explorer/testnet/tx/a4154a8d805d751ab5975c31ea95c1868147309992ecf133d8d43ee05c15c92b)
   - `meanrev`, commitments 32 to 47, return >= 0.22 %, drawdown <= 0.18 %, Sharpe >= 0.19: [`d88d3e3be9a92b95977dc82d2c7a36a8391339d6fdcdae977db51c9d5bf31abf`](https://stellar.expert/explorer/testnet/tx/d88d3e3be9a92b95977dc82d2c7a36a8391339d6fdcdae977db51c9d5bf31abf)
-  - `buyhold`, commitments 0 to 15, a bounded loss (return >= -1.55 %), drawdown <= 1.93 %: [`08a7002e6f2b6025b21c7062754c1a008d5fbbd9b2a59e4e53df63bc0a771bda`](https://stellar.expert/explorer/testnet/tx/08a7002e6f2b6025b21c7062754c1a008d5fbbd9b2a59e4e53df63bc0a771bda)
+  - `random`, commitments 32 to 47, a bounded loss (return >= -0.22 %), drawdown <= 0.36 %: [`661f367d86fe36b154857e5d7ef17bec0365e4fecf41f31e6ecf50d29983cb66`](https://stellar.expert/explorer/testnet/tx/661f367d86fe36b154857e5d7ef17bec0365e4fecf41f31e6ecf50d29983cb66)
 - One-command demo (`npm run demo`, about 6 minutes): deploys its own oracle, verifier and registry, 16 commitments, a claim verified on-chain, an overstated claim and a copier replay both rejected with `Error(Contract, #9)`.
 - Tests: 25 contract tests, 32 circuit checks, format check of the snapshot, all run by GitHub CI.
 
