@@ -85,13 +85,13 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 <!-- deployments:start -->
 ## Testnet deployments
 
-**One-command demo** (`npm run demo`, 2026-12-22):
+**One-command demo** (`npm run demo`, 2026-12-23):
 
-- Registry: [`CCRYWJBO5JQ64NAM7C4C5DDGT3MWAF5W7K3FFFOHUQXZG3JGZBURQ5UO`](https://stellar.expert/explorer/testnet/contract/CCRYWJBO5JQ64NAM7C4C5DDGT3MWAF5W7K3FFFOHUQXZG3JGZBURQ5UO)
-- Verifier (performance circuit): [`CCGO4ZZ323PGO5FVGZFYS3PBEX42IYQ7XR7N2NR4F7TV6HP3KH6IRHIG`](https://stellar.expert/explorer/testnet/contract/CCGO4ZZ323PGO5FVGZFYS3PBEX42IYQ7XR7N2NR4F7TV6HP3KH6IRHIG)
-- Demo oracle: [`CCLUAQASFW4BIRFB2FJKSWPWMJYUF6XEDVOETV7SWPXE53ENNDOZJCBX`](https://stellar.expert/explorer/testnet/contract/CCLUAQASFW4BIRFB2FJKSWPWMJYUF6XEDVOETV7SWPXE53ENNDOZJCBX)
+- Registry: [`CCAUHUY4ZN7ZDRBCIQGLVMQ6PLRGDWYTWUMVSN6WCKEVZGOIXQHWBN3N`](https://stellar.expert/explorer/testnet/contract/CCAUHUY4ZN7ZDRBCIQGLVMQ6PLRGDWYTWUMVSN6WCKEVZGOIXQHWBN3N)
+- Verifier (performance circuit): [`CBNTHEI6USLNB2DX5JKAU323ILFAJZCJZTMDJ4UFJPODC456Q4EQL2YJ`](https://stellar.expert/explorer/testnet/contract/CBNTHEI6USLNB2DX5JKAU323ILFAJZCJZTMDJ4UFJPODC456Q4EQL2YJ)
+- Demo oracle: [`CDFAAECTSU5OQOUREKFPUIPOEFZEYQYYSUPGQKJBNBR7D5FPLI7JTDQU`](https://stellar.expert/explorer/testnet/contract/CDFAAECTSU5OQOUREKFPUIPOEFZEYQYYSUPGQKJBNBR7D5FPLI7JTDQU)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`b1327297…3fe3ecec`](https://stellar.expert/explorer/testnet/tx/b13272973ccbcad3d3d68e0818a2decd9ca895e3d9b0e5e24fd07cce3fe3ecec)
+- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`ca1fc3aa…81056256`](https://stellar.expert/explorer/testnet/tx/ca1fc3aad159de6f859b0f4706d9571d1eff475efe4cfc72716610b581056256)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 - Copier `GA2DXZRIU3UHALLZF4U4ANEM2TOP52KELXOWKG2PTBK6L3SXDC3QYEET` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (`Error(Contract, #9)`, InvalidProof)
 

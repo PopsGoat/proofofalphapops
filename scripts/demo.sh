@@ -83,14 +83,16 @@ REG_TX=$(txhash "$TMP")
 run "$TMP" stellar contract invoke --id "$REGISTRY" --source-account "$COPIER" --network "$NETWORK" --send=yes -- register --trader "$COPY_ADDR" > /dev/null
 
 # commit_as <cle> <adresse> <engagement> <prix x,b,e> : reessaie si la periode n'a pas change (#3)
-# ou si le prix est devenu trop ancien (#6, l'oracle le republie alors).
+# ou si le prix est devenu trop ancien (#6, l'oracle le republie alors), a la simulation comme a l'envoi.
 commit_as() {
   local key="$1" addr="$2" c="$3" price="$4"
   for try in 1 2 3 4 5; do
     if try_run "$TMP" stellar contract invoke --id "$REGISTRY" --source-account "$key" --network "$NETWORK" \
          --send=yes -- commit --trader "$addr" --commitment "$c"; then return 0; fi
-    if grep -q 'Contract, #3' "$TMP"; then sleep 3
-    elif grep -q 'Contract, #6' "$TMP"; then
+    # L'erreur peut venir de la simulation ("Contract, #6") ou de l'envoi, quand le testnet est lent
+    # et que le prix vieillit entre la simulation et l'inclusion dans un ledger ("contract":6}).
+    if grep -qE 'Contract, #3|"contract":3}' "$TMP"; then sleep 3
+    elif grep -qE 'Contract, #6|"contract":6}' "$TMP"; then
       run "$TMP" inv "$ORACLE" --send=yes -- set_prices --prices "$(prices_json "$price")" > /dev/null
     else cat "$TMP"; return 1; fi
   done
