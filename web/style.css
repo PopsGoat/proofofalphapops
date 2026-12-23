@@ -40,3 +40,9 @@ form.one { grid-template-columns: 1fr auto; }
 /* La barre ne prend une mise en page que lorsqu'elle est affichee (repli sur le snapshot) */
 .snapbar:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .snapbar button { padding: 6px 12px; }
+.history-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.history { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
+.history h3 { margin: 0 0 6px; font-size: 15px; }
+.history ul { margin: 0; padding-left: 18px; }
+.history li { margin: 2px 0; }
+.history .note { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }

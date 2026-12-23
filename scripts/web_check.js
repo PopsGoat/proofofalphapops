@@ -14,5 +14,9 @@
   p.claims.forEach((c, i) => console.log(`Declaration ${i} : engagements ${c.from}-${c.to}, rendement >= ${c.rmin_bps / 100} %, drawdown <= ${c.ddmax_bps / 100} %, Sharpe >= ${c.sharpe_x100 / 100}`));
   console.log("Actifs :", p.assets.map((a) => a.name).join(", "));
   console.log("Premiers prix :", p.commits[0].prices.join(", "), " derniers :", p.commits[p.commits.length - 1].prices.join(", "));
-  for (const c of p.claims) console.log(`Transaction de la declaration (ledger ${c.ledger}) :`, (await r.claimTx(registry, c)) ?? "introuvable");
+  for (const c of p.claims) console.log(`Transaction de la declaration (ledger ${c.ledger}) :`, (await r.claimTx(registry, c, trader)) ?? "introuvable");
+  // Resume d'historique affiche par la page (calcule a partir des seules declarations verifiees)
+  const h = require("../web/history.js").summarize(p.claims, Number(p.trader.count));
+  console.log(`Resume : ${h.windows} fenetre(s) verifiee(s), rendement positif ${h.positive}, perte bornee ${h.bounded_loss}, pire drawdown d'une fenetre ${h.worst_window_drawdown_bps === null ? "-" : h.worst_window_drawdown_bps / 100 + " %"}`);
+  console.log(`Couverture : ${h.coverage.covered} / ${h.coverage.total} engagements (${h.coverage.pct.toFixed(1)} %) ; cumul prouve : ${h.proven_return.shown ? ">= " + h.proven_return.bps / 100 + " %" : "masque"}`);
 })().catch((e) => { console.error("ERREUR :", e.message); process.exit(1); });

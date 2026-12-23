@@ -67,6 +67,7 @@ function render(registry, trader, p, source) {
   $("p-seed").innerHTML = p.seedOk
     ? `<span class="badge" title="The hash chain starts from Poseidon(sha256(address)), so another account cannot replay this trader's proofs">verified</span>`
     : `<span style="color:#f85149">mismatch</span>`;
+  $("history").innerHTML = window.ProofOfAlphaHistoryView.historyHtml("", window.ProofOfAlphaHistory.summarize(p.claims, Number(p.trader.count)));
   $("claims").innerHTML = p.claims.map((c, i) => `<div class="claim">
       <div class="badge">Verified on-chain by zero-knowledge proof · claim #${i}</div>
       <div class="big">
@@ -75,7 +76,7 @@ function render(registry, trader, p, source) {
         ${Number(c.sharpe_x100) > 0 ? `<div>≥ ${(Number(c.sharpe_x100) / 100).toFixed(2)}<small>Sharpe per period</small></div>` : ""}
         <div>${fmtUsd(c.capital)}<small>capital (gross exposure never above it)</small></div>
       </div>
-      <div class="muted">Commitments #${c.from} to #${c.to} · verified ${fmtTime(c.verified_at)} UTC
+      <div class="muted">Window: commitments ${c.from}-${c.to} · verified ${fmtTime(c.verified_at)} UTC
       ${c.tx ? " · transaction " + link(`tx/${c.tx}`, short(c.tx)) : ""}</div>
     </div>`).join("") || `<p class="muted">No verified claim yet.</p>`;
 

@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const S = require("@stellar/stellar-sdk");
 const { makeReader, isBusy, RPC_URL } = require("../web/reader.js");
+const History = require("../web/history.js");
 
 const ROOT = path.join(__dirname, "..");
 const OUT = path.join(ROOT, "web/snapshot.json");
@@ -35,7 +36,9 @@ async function traderEntry(reader, registry, address, name, info) {
     name: name || null, address, registered_at: Number(p.trader.start), commitments: n, claims_count: claims.length,
     last_commit_time: n ? commits[n - 1].price_time : null,
     next_commit: Number(p.trader.start) + (n ? Number(p.trader.last_epoch) + 1 : 0) * p.epochSecs,
-    seed_ok: p.seedOk, last_claim: claims[claims.length - 1] || null, claims, commits,
+    seed_ok: p.seedOk, last_claim: claims[claims.length - 1] || null,
+    history: History.summarize(claims, n), // calcule a partir des seules declarations verifiees
+    claims, commits,
   };
 }
 
@@ -57,7 +60,7 @@ async function take() {
       ...(await traderEntry(reader, demo.registry, demo.trader, "demo", dinfo)) };
   }
   return {
-    schema: 1, generated_at: new Date().toISOString(), network: "testnet", rpc: RPC_URL, read_only: true,
+    schema: 2, generated_at: new Date().toISOString(), network: "testnet", rpc: RPC_URL, read_only: true,
     registry: bots.registry, verifier: bots.verifier, oracle: bots.oracle, oracle_id: bots.oracle_id,
     epoch_secs: info.epochSecs, assets: info.assets, traders, demo: demoEntry,
   };
