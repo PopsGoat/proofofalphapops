@@ -16,7 +16,8 @@ if (!fs.existsSync(file)) { console.error("web/snapshot.json absent : lancer npm
 let s;
 try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { console.error("JSON invalide : " + e.message); process.exit(1); }
 
-if (s.schema !== 1) fail("schema doit valoir 1");
+if (s.schema !== 2) fail("schema doit valoir 2");
+const History = require("../web/history.js");
 if (typeof s.generated_at !== "string" || Number.isNaN(Date.parse(s.generated_at)) || !s.generated_at.endsWith("Z")) fail("generated_at doit etre une date ISO en UTC");
 if (s.network !== "testnet") fail("network doit valoir testnet");
 if (s.read_only !== true) fail("read_only doit valoir true");
@@ -45,6 +46,12 @@ function checkTrader(t, label, nAssets) {
   const last = t.claims && t.claims[t.claims.length - 1];
   if (JSON.stringify(t.last_claim || null) !== JSON.stringify(last || null)) fail(`${label} : last_claim doit etre la derniere declaration`);
   if (typeof t.seed_ok !== "boolean") fail(`${label} : seed_ok manquant`);
+  // Le resume d'historique doit etre exactement celui recalcule depuis les declarations du snapshot
+  const expected = History.summarize(t.claims || [], t.commitments);
+  if (JSON.stringify(t.history) !== JSON.stringify(expected)) fail(`${label} : history different du recalcul a partir des declarations`);
+  const h = t.history || {};
+  if (h.windows !== (t.claims || []).length || h.positive + h.bounded_loss + h.drawdown_only + h.non_negative !== h.windows) fail(`${label} : comptes de fenetres incoherents`);
+  if (!h.coverage || h.coverage.covered > h.coverage.total || h.coverage.total !== t.commitments) fail(`${label} : couverture incoherente`);
 }
 
 if (!Array.isArray(s.traders) || s.traders.length === 0) fail("traders vide");
@@ -62,4 +69,4 @@ if (s.demo) {
 
 if (errors.length) { console.error("snapshot invalide :\n- " + errors.join("\n- ")); process.exit(1); }
 const claims = s.traders.reduce((n, t) => n + t.claims.length, 0);
-console.log(`OK : web/snapshot.json du ${s.generated_at}, ${s.traders.length} traders, ${claims} declarations avec leur hash de transaction${s.demo ? ", demo incluse" : ""}.`);
+console.log(`OK : web/snapshot.json du ${s.generated_at}, ${s.traders.length} traders, ${claims} declarations avec leur hash de transaction${s.demo ? ", demo incluse" : ""}, resume d'historique recalcule et identique.`);

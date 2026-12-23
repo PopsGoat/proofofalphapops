@@ -23,7 +23,7 @@ async function getSnapshot() {
 
 function claimText(c) {
   if (!c) return "-";
-  const parts = [];
+  const parts = [`commitments ${c.from}-${c.to}`];
   if (Number(c.rmin_bps) > -10000) parts.push(`return ≥ ${pct(c.rmin_bps)}`);
   parts.push(`drawdown ≤ ${pct(c.ddmax_bps)}`);
   if (Number(c.sharpe_x100) > 0) parts.push(`Sharpe ≥ ${(Number(c.sharpe_x100) / 100).toFixed(2)}`);
@@ -32,29 +32,30 @@ function claimText(c) {
 
 // Lignes du classement a partir du snapshot (meme forme que reader.leaderboard)
 function rowsFromSnapshot(snap, names) {
-  const b = R.makeReader(S); // seulement pour badgeOf
+  const H = window.ProofOfAlphaHistory;
   return R.sortRows(snap.traders.map((t) => ({
-    address: t.address, name: names[t.address] || t.name, commitments: t.commitments, lastCommitTime: t.last_commit_time,
-    nextCommit: null, epochSecs: snap.epoch_secs, claims: t.claims, lastClaim: t.last_claim, seedOk: t.seed_ok,
-    badge: b.badgeOf(t.last_claim),
+    address: t.address, name: names[t.address] || t.name, registeredAt: t.registered_at, commitments: t.commitments,
+    lastCommitTime: t.last_commit_time, nextCommit: null, epochSecs: snap.epoch_secs, claims: t.claims, lastClaim: t.last_claim,
+    seedOk: t.seed_ok, badge: H.badgeOf(t.last_claim), history: H.summarize(t.claims, t.commitments),
   })));
 }
 
 function render(registry, rows, source) {
   const profileUrl = (r) => `index.html?registry=${encodeURIComponent(registry)}&trader=${encodeURIComponent(r.address)}`;
   const label = (r) => `${r.name ? `<a href="${profileUrl(r)}"><b>${esc(r.name)}</b></a><br>` : ""}<a class="mono" href="${profileUrl(r)}">${short(r.address)}</a>`;
-  $("rows").innerHTML = rows.map((r, i) => `<tr>
-    <td>${i + 1}</td><td>${label(r)}</td><td>${r.commitments}</td>
+  $("rows").innerHTML = rows.map((r) => `<tr>
+    <td>${label(r)}</td><td>${r.commitments}</td>
     <td>${esc(claimText(r.lastClaim))}${r.lastClaim && r.lastClaim.tx ? "<br>" + link(`tx/${r.lastClaim.tx}`, short(r.lastClaim.tx)) : ""}</td>
     <td><span class="pill ${r.badge.kind}">${esc(r.badge.text)}</span>${r.seedOk ? "" : ' <span style="color:#f85149">chain mismatch</span>'}</td>
     <td>${r.nextCommit ? time(r.nextCommit) : "-"}</td><td><a href="${profileUrl(r)}">View profile</a></td></tr>`).join("")
-    || `<tr><td colspan="7" class="muted">No trader registered yet.</td></tr>`;
+    || `<tr><td colspan="6" class="muted">No trader registered yet.</td></tr>`;
+  $("history").innerHTML = rows.map((r) => window.ProofOfAlphaHistoryView.historyHtml(r.name || short(r.address), r.history)).join("");
   const all = rows.flatMap((r) => r.claims.map((c) => ({ r, c })));
-  $("claims").innerHTML = all.map(({ r, c }) => `<tr><td>${esc(r.name || short(r.address))}</td><td>#${c.from} to #${c.to}</td>
+  $("claims").innerHTML = all.map(({ r, c }) => `<tr><td>${esc(r.name || short(r.address))}</td><td>commitments ${c.from}-${c.to}</td>
     <td>${Number(c.rmin_bps) > -10000 ? "≥ " + pct(c.rmin_bps) : "-"}</td><td>≤ ${pct(c.ddmax_bps)}</td>
     <td>${Number(c.sharpe_x100) > 0 ? "≥ " + (Number(c.sharpe_x100) / 100).toFixed(2) : "-"}</td>
     <td>${c.tx ? link(`tx/${c.tx}`, short(c.tx)) : "-"}</td></tr>`).join("")
-    || `<tr><td colspan="6" class="muted">No verified claim yet. The first claims come after 16 commitments (about 2 h 40 with 10-minute periods).</td></tr>`;
+    || `<tr><td colspan="6" class="muted">No verified window yet. The first claims come after 16 commitments (about 2 h 40 with 10-minute periods).</td></tr>`;
   const reg = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet · ${rows.length} traders`;
   if (source.live) {
     $("snapbar").hidden = true;

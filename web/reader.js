@@ -7,6 +7,7 @@
 // chaque appel est reessaye avec un delai croissant, et les appels sont faits par petits lots.
 
 (function (root) {
+const History = typeof module !== "undefined" && module.exports ? require("./history.js") : root.ProofOfAlphaHistory;
 const RPC_URL = "https://soroban-testnet.stellar.org";
 // Compte fictif valide pour les simulations : une simulation ne consomme pas de sequence.
 const READ_SOURCE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -113,12 +114,7 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries
     }
   }
 
-  function badgeOf(c) {
-    if (!c) return { kind: "none", text: "No verified claim yet" };
-    if (Number(c.rmin_bps) > 0) return { kind: "gain", text: "Positive return proven" };
-    if (Number(c.rmin_bps) > -10000) return { kind: "loss", text: "Loss proven (bounded)" };
-    return { kind: "dd", text: "Drawdown-only claim" };
-  }
+  const badgeOf = History.badgeOf;
 
   // Classement : tous les traders inscrits dans le registre (annuaire trader_count / trader_at),
   // avec leur nombre d'engagements, le dernier engagement et leurs declarations verifiees.
@@ -138,8 +134,9 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries
       for (const c of rawClaims) claims.push({ ...c, tx: await claimTx(registry, c, a) });
       const lastClaim = claims[claims.length - 1] || null;
       const nextCommit = Number(t.start) + (count ? Number(t.last_epoch) + 1 : 0) * epochSecs;
-      rows.push({ address: a, name: names[a] || null, commitments: count, lastCommitTime: last ? Number(last.price_time) : null,
-        nextCommit, epochSecs, claims, lastClaim, seedOk: BigInt(t.trader_id) === (await traderId(a)), badge: badgeOf(lastClaim) });
+      rows.push({ address: a, name: names[a] || null, registeredAt: Number(t.start), commitments: count, lastCommitTime: last ? Number(last.price_time) : null,
+        nextCommit, epochSecs, claims, lastClaim, seedOk: BigInt(t.trader_id) === (await traderId(a)), badge: badgeOf(lastClaim),
+        history: History.summarize(claims, count) });
     }
     return sortRows(rows);
   }
@@ -147,12 +144,9 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries
   return { call, profile, claimTx, traderId, leaderboard, badgeOf, registryInfo };
 }
 
-// Ordre : meilleur rendement prouve par la derniere declaration, puis drawdown, puis nombre d'engagements
+// Ordre d'inscription dans le registre : la page ne classe pas les traders selon leurs resultats.
 function sortRows(rows) {
-  const key = (r) => r.lastClaim ? Number(r.lastClaim.rmin_bps) : -1e9;
-  return rows.sort((x, y) => key(y) - key(x)
-    || (x.lastClaim && y.lastClaim ? Number(x.lastClaim.ddmax_bps) - Number(y.lastClaim.ddmax_bps) : 0)
-    || y.commitments - x.commitments);
+  return rows.sort((x, y) => (x.registeredAt || 0) - (y.registeredAt || 0) || String(x.address).localeCompare(String(y.address)));
 }
 
 const api = { RPC_URL, makeReader, friendlyError, isBusy, sortRows, pool };

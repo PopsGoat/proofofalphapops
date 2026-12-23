@@ -25,6 +25,7 @@ Expected end of `npm run demo` (exit code 0): one verified claim (`Declaration n
 
 ## Limits and honest claims
 
+- **One proof, one window.** Each proof covers one window of 16 commitments. A proof over a long period requires overlapping windows and a recursive or aggregating proof: this is the first next step. The history summary and the coverage metric are computed from the verified windows only; they are informational and do not replace a single proof over the whole period. A trader chooses which windows to prove: the coverage metric makes cherry-picking visible.
 - **Paper trading only.** Positions are declared and committed in real time; they are not orders executed at a broker. The proof shows what a declared portfolio would have done at the recorded prices.
 - **A badge is about one window.** A verified claim proves a result over one window of 16 commitments. It does not prove skill or a statistical edge.
 - **The Sharpe ratio is indicative.** It is computed per period on the 15 PnL values of a window (no risk-free rate, not annualized). With 15 observations it is a rough indicator, not a precise statistic.
@@ -84,13 +85,13 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 <!-- deployments:start -->
 ## Testnet deployments
 
-**One-command demo** (`npm run demo`, 2026-12-22):
+**One-command demo** (`npm run demo`, 2026-12-23):
 
-- Registry: [`CCRYWJBO5JQ64NAM7C4C5DDGT3MWAF5W7K3FFFOHUQXZG3JGZBURQ5UO`](https://stellar.expert/explorer/testnet/contract/CCRYWJBO5JQ64NAM7C4C5DDGT3MWAF5W7K3FFFOHUQXZG3JGZBURQ5UO)
-- Verifier (performance circuit): [`CCGO4ZZ323PGO5FVGZFYS3PBEX42IYQ7XR7N2NR4F7TV6HP3KH6IRHIG`](https://stellar.expert/explorer/testnet/contract/CCGO4ZZ323PGO5FVGZFYS3PBEX42IYQ7XR7N2NR4F7TV6HP3KH6IRHIG)
-- Demo oracle: [`CCLUAQASFW4BIRFB2FJKSWPWMJYUF6XEDVOETV7SWPXE53ENNDOZJCBX`](https://stellar.expert/explorer/testnet/contract/CCLUAQASFW4BIRFB2FJKSWPWMJYUF6XEDVOETV7SWPXE53ENNDOZJCBX)
+- Registry: [`CCAUHUY4ZN7ZDRBCIQGLVMQ6PLRGDWYTWUMVSN6WCKEVZGOIXQHWBN3N`](https://stellar.expert/explorer/testnet/contract/CCAUHUY4ZN7ZDRBCIQGLVMQ6PLRGDWYTWUMVSN6WCKEVZGOIXQHWBN3N)
+- Verifier (performance circuit): [`CBNTHEI6USLNB2DX5JKAU323ILFAJZCJZTMDJ4UFJPODC456Q4EQL2YJ`](https://stellar.expert/explorer/testnet/contract/CBNTHEI6USLNB2DX5JKAU323ILFAJZCJZTMDJ4UFJPODC456Q4EQL2YJ)
+- Demo oracle: [`CDFAAECTSU5OQOUREKFPUIPOEFZEYQYYSUPGQKJBNBR7D5FPLI7JTDQU`](https://stellar.expert/explorer/testnet/contract/CDFAAECTSU5OQOUREKFPUIPOEFZEYQYYSUPGQKJBNBR7D5FPLI7JTDQU)
 - Trader: `GD5ZRXSQJ25WN7RMCCBJ4QMG5O7UOSSWYU4JW65ZEJYRCQUVAWLMDC5H`
-- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`b1327297…3fe3ecec`](https://stellar.expert/explorer/testnet/tx/b13272973ccbcad3d3d68e0818a2decd9ca895e3d9b0e5e24fd07cce3fe3ecec)
+- 16 commitments, then **verified claim** (return >= 9.31 %, max drawdown <= 0.51 %, Sharpe per period >= 1.18, commitments 0 to 15): [`ca1fc3aa…81056256`](https://stellar.expert/explorer/testnet/tx/ca1fc3aad159de6f859b0f4706d9571d1eff475efe4cfc72716610b581056256)
 - Same proof with the return overstated by 0.01 %: rejected (`Error(Contract, #9)`, InvalidProof)
 - Copier `GA2DXZRIU3UHALLZF4U4ANEM2TOP52KELXOWKG2PTBK6L3SXDC3QYEET` mirrored the same 16 commitments at the same prices, then replayed the trader's proof: rejected (`Error(Contract, #9)`, InvalidProof)
 
@@ -128,7 +129,7 @@ npm run bots:status   # table of commitments, claims and next period, also writt
 npm run bots:stop
 ```
 
-**Leaderboard.** `npm run web`, then open http://localhost:8080/web/leaderboard.html: every trader registered in the frozen registry (read from its on-chain directory, `trader_count` / `trader_at`), with commitments, the last verified claim and its transaction, a badge (positive return proven, loss proven, drawdown only, no claim yet) and the next period. Positions never appear: the registry does not have them. `node scripts/leaderboard_check.js` prints the same table in the terminal. The published copy is at [https://popsgoat.github.io/proofofalphapops/web/leaderboard.html](https://popsgoat.github.io/proofofalphapops/web/leaderboard.html). When the public testnet RPC is busy, both pages try a live read three times, then show `web/snapshot.json` with a banner giving its date and a **Retry live** button. `npm run snapshot` refreshes that file with read-only calls (simulations and events, no key), and `npm run snapshot_check` checks its format (also run by CI). `.github/workflows/pages.yml` can publish both pages on GitHub Pages; it only runs by hand (Actions, then Pages, then Run workflow, after choosing GitHub Actions as the source in Settings, Pages).
+**Leaderboard.** `npm run web`, then open http://localhost:8080/web/leaderboard.html: every trader registered in the frozen registry (read from its on-chain directory, `trader_count` / `trader_at`), listed in registration order (not ranked), with commitments, the last window claim (its window, thresholds and transaction), a badge ("Last window: positive return proven" or "Last window: loss proven (bounded)") and the next period. A **History summary** per trader is computed from all of its verified claims only: number of verified windows, how many proved a positive return or a bounded loss, the worst single-window drawdown, the coverage (commitments covered by at least one verified window, out of all commitments) and the sum of the proven minimum returns of non-overlapping windows (shown only when every counted window declares the same capital). No annualized return, no return over the whole period and no Sharpe or drawdown over the whole period are shown. Positions never appear: the registry does not have them. `node scripts/leaderboard_check.js` prints the same table in the terminal. The published copy is at [https://popsgoat.github.io/proofofalphapops/web/leaderboard.html](https://popsgoat.github.io/proofofalphapops/web/leaderboard.html). When the public testnet RPC is busy, both pages try a live read three times, then show `web/snapshot.json` with a banner giving its date and a **Retry live** button. `npm run snapshot` refreshes that file with read-only calls (simulations and events, no key), and `npm run snapshot_check` checks its format (also run by CI). `.github/workflows/pages.yml` can publish both pages on GitHub Pages; it only runs by hand (Actions, then Pages, then Run workflow, after choosing GitHub Actions as the source in Settings, Pages).
 
 Secrets (positions and salts) stay in `.trader/<bot>/`, git-ignored, with rotating backups; logs in `logs/<bot>.log` never print positions. After a restart a bot reloads its state from the registry and never commits twice in one period. The bots need a machine that stays on: on Windows with WSL, run `powercfg /change standby-timeout-ac 0` and `powercfg /change hibernate-timeout-ac 0` in an administrator PowerShell, keep the PC on mains power and keep a WSL terminal open.
 
@@ -176,7 +177,7 @@ Costs measured in tests: about 3.7 M CPU instructions per commitment (three orac
 
 ## Roadmap
 
-Entry price taken from the first oracle update after each commitment (SEP-40 `price(asset, timestamp)`), a configurable list of assets, N = 32 periods, chained claims covering a trader's whole history, and recursive aggregation of windows.
+Possible next steps, in order: overlapping windows with a recursive or aggregating proof over a long period (first), a mainnet deployment, a multi-party trusted-setup ceremony, an attestation that the declared positions were executed at a broker, and more assets. Other ideas: the entry price taken from the first oracle update after each commitment (SEP-40 `price(asset, timestamp)`) and longer windows.
 
 ## License
 

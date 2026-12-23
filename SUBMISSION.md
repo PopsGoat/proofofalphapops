@@ -11,6 +11,8 @@ Signal sellers, traders raising capital and prop-firm candidates prove their per
 
 ## Solution
 
+ProofOfAlpha provides the integrity layer of a track record: positions committed before the outcome, results proven in zero knowledge, and a coverage metric that exposes cherry-picking. Each proof covers one window of 16 commitments. Proving a long record needs overlapping windows and an aggregating proof: that is the next step, and it builds on the same commitment chain.
+
 The trader commits to their positions on XLM, BTC and ETH in real time on Stellar, once per period, as a Poseidon hash. The registry contract reads the three prices itself from a SEP-40 oracle and chains each commitment with its prices into an on-chain accumulator that starts from the trader's own address. Later, a Groth16 proof shows that over 16 consecutive commitments the portfolio returned at least X % (or lost at most X %), kept its maximum drawdown under Y %, reached a per-period Sharpe ratio of at least S and never had a gross exposure above its declared capital. The registry verifies the proof on-chain and records the claim. Nobody sees the positions, the past cannot be edited, and another account cannot replay the proof.
 
 ## Why ZK on Stellar
@@ -22,7 +24,7 @@ The trader commits to their positions on XLM, BTC and ETH in real time on Stella
 ## Who it is for and what comes next
 
 - **Who it is for:** signal sellers who want subscribers to check a record before paying, traders raising capital, prop-firm candidates, and copy-trading communities that need to screen the traders they follow.
-- **Possible next steps (not built yet):** a mainnet deployment, a multi-party trusted-setup ceremony, an attestation that the declared positions were executed at a broker, and more assets.
+- **Possible next steps (not built yet), in order:** overlapping windows with a recursive or aggregating proof over a long period, a mainnet deployment, a multi-party trusted-setup ceremony, an attestation that the declared positions were executed at a broker, and more assets.
 
 ## Architecture (5 lines)
 
@@ -37,7 +39,7 @@ The trader commits to their positions on XLM, BTC and ETH in real time on Stella
 - Registry (frozen, used by the four bots): [`CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF`](https://stellar.expert/explorer/testnet/contract/CAGWM2GLAATZXLOM3GI2ZNUKN6UULQQ375GKRF3JWALFD6TULUWM43QF)
 - Groth16 verifier: [`CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL`](https://stellar.expert/explorer/testnet/contract/CAMOX454QTLQ4I3IAEL4UZXTBYFICY7CUIRKX5WEU4IAFG32USQ3MPTL)
 - Reflector testnet oracle (CEX & DEX): [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63)
-- Four simulated traders (momentum, mean reversion, buy-and-hold, random) commit every 10 minutes on Reflector testnet oracle prices and prove a claim after each block of 16 commitments. As of the snapshot of 22 December 2026, 01:36 UTC, they had about 70 commitments each and 16 verified claims in total.
+- Four simulated traders (momentum, mean reversion, buy-and-hold, random) commit every 10 minutes on Reflector testnet oracle prices and prove a claim after each block of 16 commitments. As of the snapshot of 23 December 2026, 15:50 UTC, they had about 300 commitments each and 72 verified claims in total (18 windows each, covering 288 of 300 or 301 commitments). The leaderboard shows, for each trader, a history summary and a coverage metric computed from the verified claims only.
 - Three verified claims, taken from `web/snapshot.json` (read from the chain) and checked on the RPC as successful `verify_claim` calls to the frozen registry:
   - `buyhold`, commitments 48 to 63, return >= 0.17 %, drawdown <= 0.26 %, Sharpe >= 0.10: [`a4154a8d805d751ab5975c31ea95c1868147309992ecf133d8d43ee05c15c92b`](https://stellar.expert/explorer/testnet/tx/a4154a8d805d751ab5975c31ea95c1868147309992ecf133d8d43ee05c15c92b)
   - `meanrev`, commitments 32 to 47, return >= 0.22 %, drawdown <= 0.18 %, Sharpe >= 0.19: [`d88d3e3be9a92b95977dc82d2c7a36a8391339d6fdcdae977db51c9d5bf31abf`](https://stellar.expert/explorer/testnet/tx/d88d3e3be9a92b95977dc82d2c7a36a8391339d6fdcdae977db51c9d5bf31abf)
@@ -47,6 +49,7 @@ The trader commits to their positions on XLM, BTC and ETH in real time on Stella
 
 ## Limits and honest claims
 
+- Each proof covers one window of 16 commitments. A proof over a long period requires overlapping windows and a recursive or aggregating proof: this is the first next step. The history summary and the coverage metric are computed from the verified windows only; they are informational and do not replace a single proof over the whole period. A trader chooses which windows to prove: the coverage metric makes cherry-picking visible.
 - Paper trading only: positions are declared and committed in real time, not executed at a broker.
 - A badge proves a result over one window of 16 commitments, not skill or a statistical edge.
 - The Sharpe ratio is per period on 15 observations (not annualized), so it is indicative.
