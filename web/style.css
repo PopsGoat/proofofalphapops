@@ -46,3 +46,5 @@ form.one { grid-template-columns: 1fr auto; }
 .history ul { margin: 0; padding-left: 18px; }
 .history li { margin: 2px 0; }
 .history .note { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+.progress { font-weight: 400; margin-left: 8px; }
+.diffbar { background: #3d1d1d; border: 1px solid #f85149; color: #ffa198; border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-top: 8px; }

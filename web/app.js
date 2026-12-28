@@ -1,8 +1,8 @@
 (function () {
-const { makeReader, friendlyError } = window.ProofOfAlphaReader;
+const { makeReader, friendlyError, diffTrader } = window.ProofOfAlphaReader;
 
 const S = window.StellarSdk;
-const reader = makeReader(S, { retries: 2, concurrency: 2 });
+const reader = makeReader(S, { retries: 3, concurrency: 5 });
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const DECIMALS = 7;
 const $ = (id) => document.getElementById(id);
@@ -86,43 +86,76 @@ function render(registry, trader, p, source) {
      <td class="mono" title="${esc(c.commitment)}">${short(c.commitment.toString())}</td></tr>`).join("");
 
   const reg = `Registry ${link(`contract/${esc(registry)}`, short(registry))} on testnet`;
-  if (source.live) {
-    $("snapbar").hidden = true;
-    $("status").innerHTML = `${reg} · live read.`;
-  } else {
-    $("snaptext").textContent = `Snapshot taken at ${source.at.replace("T", " ").slice(0, 16)} UTC - the live RPC is busy`;
-    $("snapbar").hidden = false;
-    $("status").innerHTML = `${reg} · on-chain data saved by npm run snapshot; every transaction link can be checked on stellar.expert.`;
-  }
+  $("status").innerHTML = source.live
+    ? `${reg} · live read at ${hhmm()} UTC.`
+    : `${reg} · on-chain data saved by npm run snapshot at ${esc(fmtAt(source.at))} UTC; every transaction link can be checked on stellar.expert.`;
   $("profile").hidden = false;
 }
 
+const hhmm = () => new Date().toISOString().slice(11, 16);
+const fmtAt = (iso) => String(iso).replace("T", " ").slice(0, 16);
+
+// Bandeau : texte, progression de la lecture live, bouton "Retry live"
+function bar(text, { progress = "", retry = false } = {}) {
+  $("snaptext").textContent = text;
+  $("progress").textContent = progress;
+  $("retry").hidden = !retry;
+  $("snapbar").hidden = false;
+}
+
+let runId = 0; // un nouveau chargement rend caduque une lecture live encore en cours
+
+// 1. Le snapshot s'affiche tout de suite. 2. La lecture live tourne en arriere-plan et le remplace si elle reussit.
 async function load(registry, trader) {
-  $("profile").hidden = true;
-  $("snapbar").hidden = true;
+  const run = ++runId;
+  $("diff").hidden = true;
+  const snap = await getSnapshot();
+  const savedProfile = snap ? profileFromSnapshot(snap, registry, trader) : null;
+  if (savedProfile) {
+    render(registry, trader, savedProfile, { live: false, at: snap.generated_at });
+    bar(`Snapshot taken at ${fmtAt(snap.generated_at)} UTC. Reading the chain live in the background…`);
+  } else {
+    $("profile").hidden = true;
+    $("status").textContent = "";
+    bar("Reading the Stellar testnet live…");
+  }
   let lastError = null;
   for (let i = 0; i < LIVE_ATTEMPTS; i++) {
-    $("status").textContent = `Reading the Stellar testnet live (attempt ${i + 1} of ${LIVE_ATTEMPTS})…`;
     await sleep(LIVE_DELAYS_MS[i]);
+    if (run !== runId) return;
+    if (i > 0) $("progress").textContent = `Live check: retrying (attempt ${i + 1} of ${LIVE_ATTEMPTS})…`;
     try {
-      const p = await reader.profile(registry, trader);
-      if (!p) { $("status").textContent = "This address is not registered in this registry."; return; }
-      const saved = profileFromSnapshot((await getSnapshot()) || { traders: [] }, registry, trader);
-      for (const [k, c] of p.claims.entries()) {
-        // Un hash introuvable en direct (evenements de plus de 7 jours) est repris du snapshot
-        c.tx = (await reader.claimTx(registry, c, trader)) || (saved && saved.claims[k] && saved.claims[k].tx) || null;
+      const p = await reader.profile(registry, trader, null, {
+        onProgress: (done, total) => { if (run === runId) $("progress").textContent = `Live check: ${done} / ${total} reads (commitments and claims)`; },
+      });
+      if (run !== runId) return;
+      if (!p) { $("status").textContent = "This address is not registered in this registry."; bar("Live read: trader not found."); return; }
+      const txs = await reader.claimTxMap(registry);
+      p.claims.forEach((c, k) => {
+        // Un hash que le RPC ne renvoie plus (evenements de plus de ~7 jours) est repris du snapshot
+        const old = savedProfile && savedProfile.claims[k];
+        c.tx = txs.get(`${trader}:${Number(c.from)}`) || (old && Number(old.from) === Number(c.from) ? old.tx : null) || null;
+      });
+      if (run !== runId) return;
+      const diffs = savedProfile ? diffTrader("this trader", { commitments: Number(p.trader.count), claims: p.claims },
+        { commitments: Number(savedProfile.trader.count), claims: savedProfile.claims }) : [];
+      render(registry, trader, p, { live: true });
+      bar(`Live read at ${hhmm()} UTC`);
+      if (diffs.length) {
+        $("diff").textContent = "The live data differs from the snapshot (the live data is shown): " + diffs.slice(0, 8).join("; ") + (diffs.length > 8 ? ` (+${diffs.length - 8} more)` : "");
+        $("diff").hidden = false;
       }
-      return render(registry, trader, p, { live: true });
+      return;
     } catch (e) {
       lastError = e;
     }
   }
-  const snap = await getSnapshot();
-  const p = snap && profileFromSnapshot(snap, registry, trader);
-  if (p) return render(registry, trader, p, { live: false, at: snap.generated_at });
-  $("status").textContent = friendlyError(lastError) + " Please try again in a minute.";
-  $("snaptext").textContent = "No saved snapshot for this trader.";
-  $("snapbar").hidden = false;
+  if (run !== runId) return;
+  if (savedProfile) bar(`Snapshot taken at ${fmtAt(snap.generated_at)} UTC - the live RPC is busy`, { retry: true });
+  else {
+    $("status").textContent = friendlyError(lastError) + " Please try again in a minute.";
+    bar("No saved snapshot for this trader.", { retry: true });
+  }
 }
 
 async function init() {

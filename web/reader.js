@@ -35,7 +35,7 @@ async function pool(items, limit, fn) {
   return out;
 }
 
-function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries = 4, baseDelayMs = 800, concurrency = 3 } = {}) {
+function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries = 4, baseDelayMs = 800, concurrency = 5 } = {}) {
   const server = new S.rpc.Server(rpcUrl);
 
   async function withRetry(fn) {
@@ -82,14 +82,18 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries
   }
 
   // Profil complet : tous les engagements et toutes les declarations.
-  async function profile(registry, trader, info) {
+  // onProgress(fait, total) est appele apres chaque lecture d'engagement ou de declaration.
+  async function profile(registry, trader, info, { onProgress } = {}) {
     const t = await call(registry, "trader", [addrVal(trader)]);
     if (!t) return null;
     const { epochSecs, assets } = info || (await registryInfo(registry));
+    const total = Number(t.count) + Number(t.claims);
+    let done = 0;
+    const tick = () => { done++; if (onProgress) onProgress(done, total); };
     const commits = await pool(Array.from({ length: Number(t.count) }, (_, i) => i), concurrency,
-      (i) => call(registry, "get_commit", [addrVal(trader), u32(i)]));
+      async (i) => { const c = await call(registry, "get_commit", [addrVal(trader), u32(i)]); tick(); return c; });
     const claims = await pool(Array.from({ length: Number(t.claims) }, (_, i) => i), concurrency,
-      (i) => call(registry, "get_claim", [addrVal(trader), u32(i)]));
+      async (i) => { const c = await call(registry, "get_claim", [addrVal(trader), u32(i)]); tick(); return c; });
     // La chaine du trader doit partir de son propre identifiant (protection contre le rejeu)
     const seedOk = BigInt(t.trader_id) === (await traderId(trader));
     return { trader: t, epochSecs, assets, commits, claims, seedOk };
@@ -114,24 +118,58 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries
     }
   }
 
+  // Hash des transactions de toutes les declarations encore conservees par le RPC, en quelques appels pages
+  // (au lieu d'un appel par declaration). Cle : "<adresse>:<from>". Le RPC public garde environ 7 jours.
+  async function claimTxMap(registry) {
+    const map = new Map();
+    const topic = S.nativeToScVal("claim_verified", { type: "symbol" }).toXDR("base64");
+    const filters = [{ type: "contract", contractIds: [registry], topics: [[topic, "*"]] }];
+    try {
+      const health = await withRetry(() => server.getHealth());
+      let res = await withRetry(() => server.getEvents({ startLedger: Number(health.oldestLedger) + 1, filters, limit: 1000 }));
+      // Le RPC parcourt une tranche de ledgers par appel (environ 10 000) : on suit le curseur
+      // jusqu'au dernier ledger. Le numero de ledger est dans les 32 bits hauts du curseur.
+      const cursorLedger = (c) => Number(BigInt(String(c).split("-")[0]) >> 32n);
+      for (let page = 0; page < 60; page++) {
+        for (const e of res.events) {
+          const v = S.scValToNative(e.value);
+          map.set(`${S.scValToNative(e.topic[1])}:${Number(v.from)}`, e.txHash);
+        }
+        if (!res.cursor || cursorLedger(res.cursor) >= Number(res.latestLedger)) break;
+        const cursor = res.cursor;
+        res = await withRetry(() => server.getEvents({ cursor, filters, limit: 1000 }));
+      }
+    } catch (e) { /* les hash manquants seront repris du snapshot */ }
+    return map;
+  }
+
   const badgeOf = History.badgeOf;
 
   // Classement : tous les traders inscrits dans le registre (annuaire trader_count / trader_at),
   // avec leur nombre d'engagements, le dernier engagement et leurs declarations verifiees.
   // Les positions ne sont jamais lues : le registre ne les connait pas.
-  async function leaderboard(registry, names = {}) {
+  // onProgress(fait, total) est appele apres chaque declaration lue.
+  async function leaderboard(registry, names = {}, { onProgress } = {}) {
     const { epochSecs } = await registryInfo(registry);
     const n = Number(await call(registry, "trader_count", []));
-    const addrs = await pool(Array.from({ length: n }, (_, i) => i), concurrency, (i) => call(registry, "trader_at", [u32(i)]));
+    const addrs = (await pool(Array.from({ length: n }, (_, i) => i), concurrency, (i) => call(registry, "trader_at", [u32(i)]))).map(String);
+    const traders = await pool(addrs, concurrency, (a) => call(registry, "trader", [addrVal(a)]));
+    const lasts = await pool(addrs, concurrency, (a, k) => Number(traders[k].count)
+      ? call(registry, "get_commit", [addrVal(a), u32(Number(traders[k].count) - 1)]) : null);
+    const txs = await claimTxMap(registry);
+    // Toutes les declarations de tous les traders, lues en parallele
+    const jobs = addrs.flatMap((a, k) => Array.from({ length: Number(traders[k].claims) }, (_, i) => [k, i]));
+    let done = 0;
+    if (onProgress) onProgress(0, jobs.length);
+    const read = await pool(jobs, concurrency, async ([k, i]) => {
+      const c = await call(registry, "get_claim", [addrVal(addrs[k]), u32(i)]);
+      done++; if (onProgress) onProgress(done, jobs.length);
+      return c;
+    });
     const rows = [];
-    for (const a of addrs) {
-      const t = await call(registry, "trader", [addrVal(a)]);
-      const count = Number(t.count);
-      const last = count ? await call(registry, "get_commit", [addrVal(a), u32(count - 1)]) : null;
-      const rawClaims = await pool(Array.from({ length: Number(t.claims) }, (_, i) => i), concurrency,
-        (i) => call(registry, "get_claim", [addrVal(a), u32(i)]));
-      const claims = [];
-      for (const c of rawClaims) claims.push({ ...c, tx: await claimTx(registry, c, a) });
+    for (const [k, a] of addrs.entries()) {
+      const t = traders[k], count = Number(t.count), last = lasts[k];
+      const claims = read.filter((_, j) => jobs[j][0] === k).map((c) => ({ ...c, tx: txs.get(`${a}:${Number(c.from)}`) || null }));
       const lastClaim = claims[claims.length - 1] || null;
       const nextCommit = Number(t.start) + (count ? Number(t.last_epoch) + 1 : 0) * epochSecs;
       rows.push({ address: a, name: names[a] || null, registeredAt: Number(t.start), commitments: count, lastCommitTime: last ? Number(last.price_time) : null,
@@ -141,7 +179,7 @@ function makeReader(S, { rpcUrl = RPC_URL, network = S.Networks.TESTNET, retries
     return sortRows(rows);
   }
 
-  return { call, profile, claimTx, traderId, leaderboard, badgeOf, registryInfo };
+  return { call, profile, claimTx, claimTxMap, traderId, leaderboard, badgeOf, registryInfo };
 }
 
 // Ordre d'inscription dans le registre : la page ne classe pas les traders selon leurs resultats.
@@ -149,7 +187,24 @@ function sortRows(rows) {
   return rows.sort((x, y) => (x.registeredAt || 0) - (y.registeredAt || 0) || String(x.address).localeCompare(String(y.address)));
 }
 
-const api = { RPC_URL, makeReader, friendlyError, isBusy, sortRows, pool };
+// Differences entre la lecture live et le snapshot pour un trader : nombre d'engagements, de fenetres,
+// contenu d'une fenetre et hash (quand les deux sont connus).
+function diffTrader(label, live, saved) {
+  const out = [];
+  if (!saved) return [`${label}: not in the snapshot`];
+  if (Number(live.commitments) !== Number(saved.commitments)) out.push(`${label}: ${live.commitments} commitments live, ${saved.commitments} in the snapshot`);
+  if (live.claims.length !== saved.claims.length) out.push(`${label}: ${live.claims.length} verified windows live, ${saved.claims.length} in the snapshot`);
+  live.claims.forEach((c, i) => {
+    const o = saved.claims[i];
+    if (!o) return;
+    if (Number(c.from) !== Number(o.from) || Number(c.rmin_bps) !== Number(o.rmin_bps) || Number(c.ddmax_bps) !== Number(o.ddmax_bps))
+      out.push(`${label}: window ${i} differs from the snapshot`);
+    else if (c.tx && o.tx && c.tx !== o.tx) out.push(`${label}: transaction hash of window ${i} differs from the snapshot`);
+  });
+  return out;
+}
+
+const api = { RPC_URL, makeReader, friendlyError, isBusy, sortRows, pool, diffTrader };
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 else root.ProofOfAlphaReader = api;
 })(typeof window !== "undefined" ? window : globalThis);

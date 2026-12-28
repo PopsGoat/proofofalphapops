@@ -1,13 +1,27 @@
 // Meme lecture que la page de classement, dans le terminal.
 // Usage : node scripts/leaderboard_check.js [registry]   (par defaut : deployments/bots.json)
 const S = require("@stellar/stellar-sdk");
-const { makeReader } = require("../web/reader.js");
+const { makeReader, diffTrader } = require("../web/reader.js");
 (async () => {
   const bots = require("../deployments/bots.json");
   const registry = process.argv[2] ?? bots.registry;
   const names = Object.fromEntries((bots.traders || []).map((t) => [t.address, t.name]));
-  const rows = await makeReader(S).leaderboard(registry, names);
-  console.log(`Registre ${registry} : ${rows.length} traders`);
+  const t0 = Date.now();
+  let total = 0;
+  const rows = await makeReader(S).leaderboard(registry, names, { onProgress: (d, n) => { total = n; } });
+  console.log(`Registre ${registry} : ${rows.length} traders, ${total} declarations lues en direct en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // Comparaison avec le snapshot que la page affiche d'abord (un hash absent du RPC est repris du snapshot)
+  const snap = require("../web/snapshot.json");
+  if (snap.registry === registry) {
+    const diffs = [];
+    let fromSnap = 0;
+    for (const r of rows) {
+      const t = snap.traders.find((x) => x.address === r.address);
+      diffs.push(...diffTrader(r.name || r.address, r, t));
+      if (t) r.claims.forEach((c, k) => { if (!c.tx && t.claims[k] && Number(t.claims[k].from) === Number(c.from)) { c.tx = t.claims[k].tx; fromSnap++; } });
+    }
+    console.log(`Comparaison avec le snapshot du ${snap.generated_at} : ${diffs.length ? diffs.join("; ") : "identique"} ; ${fromSnap} hash repris du snapshot (plus renvoyes par le RPC)`);
+  }
   const pct = (bps) => (Number(bps) / 100).toFixed(2) + " %";
   for (const r of rows) {
     const c = r.lastClaim, h = r.history;

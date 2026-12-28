@@ -18,7 +18,8 @@
     <label>Registry contract <input id="registry" spellcheck="false" required></label>
     <button type="submit">Load leaderboard</button>
   </form>
-  <div id="snapbar" class="banner snapbar" hidden><span id="snaptext"></span> <button id="retry" type="button">Retry live</button></div>
+  <div id="snapbar" class="banner snapbar" hidden><span><span id="snaptext"></span> <span id="progress" class="progress"></span></span> <button id="retry" type="button" hidden>Retry live</button></div>
+  <p id="diff" class="diffbar" hidden></p>
   <p id="status" class="muted">Reading the Stellar testnet…</p>
 
   <section id="board" hidden>

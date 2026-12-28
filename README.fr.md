@@ -51,7 +51,7 @@ Le classement liste les traders dans l'ordre d'inscription (sans les classer), a
 
 Les quatre bots simulés ont été arrêtés le 28 décembre 2026. Leur historique on-chain (engagements et déclarations vérifiées) reste lisible dans le registre et sur le classement public.
 
-Quand le RPC public est saturé, la page de profil et le classement tentent trois lectures en direct, puis affichent `web/snapshot.json` avec un bandeau daté et un bouton **Retry live**. `npm run snapshot` met ce fichier à jour par des appels en lecture seule (simulations et événements, aucune clé), et `npm run snapshot_check` vérifie son format (la CI le lance aussi).
+La page de profil et le classement affichent tout de suite `web/snapshot.json`, avec un bandeau daté, puis lisent la chaîne en direct en arrière-plan (déclarations lues en parallèle, hash des transactions récupérés en quelques appels groupés) avec un compteur de progression. Si la lecture en direct réussit, elle remplace le snapshot et le bandeau indique son heure ; toute différence avec le snapshot est signalée. Si le RPC public est saturé, le snapshot reste affiché avec un bouton **Retry live**. `npm run snapshot` met ce fichier à jour par des appels en lecture seule (simulations et événements, aucune clé), et `npm run snapshot_check` vérifie son format (la CI le lance aussi).
 
 ## Tests
 

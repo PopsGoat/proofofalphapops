@@ -61,4 +61,23 @@ ok("formulation des pages : bandeau sur les prix de l'oracle Reflector testnet, 
   for (const bad of [/real Reflector/i, /real prices/i, /vrais prix/i, /prix r[eé]els/i, /annuali[sz]ed/i, /scalable/i, /easily extensible/i])
     assert.ok(!bad.test(text), "formule interdite dans web/ : " + bad);
 });
+ok("comparaison live / snapshot : identique, fenetre en plus, hash different, hash absent en direct", () => {
+  const { diffTrader } = require("../web/reader.js");
+  const c = (from, tx) => ({ from, to: from + 15, rmin_bps: 10, ddmax_bps: 20, tx });
+  const saved = { commitments: 40, claims: [c(0, "a".repeat(64)), c(16, "b".repeat(64))] };
+  assert.deepStrictEqual(diffTrader("x", { commitments: 40, claims: [c(0, "a".repeat(64)), c(16, "b".repeat(64))] }, saved), []);
+  assert.deepStrictEqual(diffTrader("x", { commitments: 40, claims: [c(0, null), c(16, "b".repeat(64))] }, saved), []); // hash oublie par le RPC
+  assert.strictEqual(diffTrader("x", { commitments: 56, claims: [c(0, null), c(16, null), c(32, null)] }, saved).length, 2);
+  assert.ok(/hash/.test(diffTrader("x", { commitments: 40, claims: [c(0, "c".repeat(64)), c(16, null)] }, saved)[0]));
+  assert.ok(/not in the snapshot/.test(diffTrader("x", { commitments: 1, claims: [] }, null)[0]));
+});
+ok("pages : le snapshot s'affiche avant la lecture live, sans message d'erreur bloquant", () => {
+  const fs = require("fs"), path = require("path");
+  for (const f of ["leaderboard.js", "app.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "web", f), "utf8");
+    assert.ok(src.indexOf("Reading the chain live in the background") > -1 && src.indexOf("Reading the chain live in the background") < src.indexOf("for (let i = 0; i < LIVE_ATTEMPTS"), f + " : snapshot d'abord");
+    assert.ok(src.includes("Live check: ") && src.includes("Live read at ") && src.includes("the live RPC is busy"), f + " : textes du bandeau");
+    assert.ok(!/Could not read the registry/.test(src), f + " : ancien message d'erreur brut");
+  }
+});
 console.log(`Tous les tests du resume d'historique passent (${n}).`);
