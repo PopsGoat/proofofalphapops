@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
-const file = path.join(ROOT, "web/snapshot.json");
+const file = process.argv[2] ? path.resolve(process.argv[2]) : path.join(ROOT, "web/snapshot.json");
 const errors = [];
 const fail = (m) => errors.push(m);
 const isG = (s) => typeof s === "string" && /^G[A-Z2-7]{55}$/.test(s);

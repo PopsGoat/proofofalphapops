@@ -33,7 +33,7 @@ Expected end of `npm run demo` (exit code 0): one verified claim (`Declaration n
 - **Trusted setup by one person.** The Groth16 setup was done locally by a single person. Fine for a demo, not for production (a multi-party ceremony would be needed).
 - **The trader chooses the claimed windows.** A trader could prove only their best window. The registry keeps every commitment and every claim with its window, so this choice is visible.
 - **The bots are examples.** `momentum`, `meanrev`, `buyhold` and `random` are simulated traders used to demonstrate the product.
-- **The one-command demo uses a demo oracle** whose admin sets the prices, so it can be replayed in minutes. The bots use the real Reflector testnet oracle.
+- **The one-command demo uses a demo oracle** whose admin sets the prices, so it can be replayed in minutes. The bots use Reflector testnet oracle prices.
 
 ## The problem
 
@@ -108,7 +108,7 @@ The page reads the registry straight from the testnet (no wallet, no backend): t
 Every transaction hash (registration, each commitment, each claim) is in `deployments/`.
 <!-- deployments:end -->
 
-## Four live bots on the real Reflector oracle
+## Four simulated bots on Reflector testnet oracle prices
 
 `bots/` runs four traders on a frozen testnet deployment (`deployments/bots.json`: verifier plus a registry wired to the Reflector testnet oracle, XLM, BTC and ETH, 10-minute periods). Each bot has its own friendbot account, commits once per period with constant sizes (500 XLM lots, 10 BTC lots, 30 ETH lots, gross exposure always below the $200 capital), and after every block of 16 commitments proves the strongest true claim (return floor, drawdown ceiling, Sharpe floor), or a drawdown-only claim when the return is negative.
 
@@ -119,9 +119,9 @@ Every transaction hash (registration, each commitment, each claim) is in `deploy
 | `buyhold` | always long the three assets |
 | `random` | random positions from a fixed, logged seed (20261221) |
 
-The bots are simulated traders (paper trading on real Reflector prices, positions declared in real time) used to demonstrate the product. A badge proves a result over a window of 16 commitments.
+The bots are simulated traders (paper trading on Reflector testnet oracle prices, positions declared in real time) used to demonstrate the product. A badge proves a result over a window of 16 commitments.
 
-The bots will be stopped on 28 December 2026. Their commitments and verified proofs stay on-chain in the frozen registry, and the leaderboard keeps showing them.
+The four simulated bots were stopped on 28 December 2026. Their on-chain history (commitments and verified claims) remains readable on the registry and on the public leaderboard.
 
 ```
 npm run bots          # start the 4 bots (nohup + setsid), deploys the frozen version once if needed

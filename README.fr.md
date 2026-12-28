@@ -33,7 +33,7 @@ Fin attendue de `npm run demo` (code de sortie 0) : une déclaration vérifiée 
 - **Trusted setup par une seule personne.** Le setup Groth16 a été fait en local par une seule personne. Acceptable pour une démo, pas pour la production (il faudrait une cérémonie à plusieurs participants).
 - **Le trader choisit les fenêtres qu'il revendique.** Il pourrait ne prouver que sa meilleure fenêtre. Le registre garde tous les engagements et toutes les déclarations avec leur fenêtre, ce choix est donc visible.
 - **Les bots sont des exemples.** `momentum`, `meanrev`, `buyhold` et `random` sont des traders simulés qui servent à montrer le produit.
-- **La démo en une commande utilise un oracle de démo** dont l'admin fixe les prix, pour être rejouable en quelques minutes. Les bots utilisent le vrai oracle Reflector du testnet.
+- **La démo en une commande utilise un oracle de démo** dont l'admin fixe les prix, pour être rejouable en quelques minutes. Les bots utilisent les prix de l'oracle Reflector testnet.
 
 ## Principe
 
@@ -45,11 +45,11 @@ Fin attendue de `npm run demo` (code de sortie 0) : une déclaration vérifiée 
 
 ## Les quatre bots et le classement
 
-Les quatre bots tournent sur un déploiement figé (`deployments/bots.json` : vérificateur et registre branché sur l'oracle Reflector du testnet, périodes de 10 minutes). Chacun s'engage une fois par période avec des tailles constantes et, après chaque bloc de 16 engagements, prouve la déclaration vraie la plus forte. Les bots sont des traders simulés (paper trading sur les vrais prix Reflector, positions déclarées en temps réel) qui servent à montrer le produit. Un badge prouve un résultat sur une fenêtre de 16 engagements.
+Les quatre bots tournent sur un déploiement figé (`deployments/bots.json` : vérificateur et registre branché sur l'oracle Reflector du testnet, périodes de 10 minutes). Chacun s'engage une fois par période avec des tailles constantes et, après chaque bloc de 16 engagements, prouve la déclaration vraie la plus forte. Les bots sont des traders simulés (paper trading sur les prix de l'oracle Reflector testnet, positions déclarées en temps réel) qui servent à montrer le produit. Un badge prouve un résultat sur une fenêtre de 16 engagements.
 
 Le classement liste les traders dans l'ordre d'inscription (sans les classer), avec la dernière fenêtre prouvée et, pour chacun, un **résumé d'historique** calculé uniquement à partir de ses déclarations vérifiées : nombre de fenêtres vérifiées, nombre de rendements positifs prouvés et de pertes bornées, pire drawdown d'une fenêtre, couverture (engagements couverts par au moins une fenêtre vérifiée, sur le total) et somme des rendements minimums prouvés des fenêtres sans chevauchement (affichée seulement si le capital déclaré est le même pour toutes ces fenêtres). Aucun rendement annualisé ni sur toute la période n'est affiché.
 
-Les bots seront arrêtés le 28 décembre 2026. Leurs engagements et leurs preuves vérifiées restent sur la chaîne, dans le registre figé, et le classement continue de les afficher.
+Les quatre bots simulés ont été arrêtés le 28 décembre 2026. Leur historique on-chain (engagements et déclarations vérifiées) reste lisible dans le registre et sur le classement public.
 
 Quand le RPC public est saturé, la page de profil et le classement tentent trois lectures en direct, puis affichent `web/snapshot.json` avec un bandeau daté et un bouton **Retry live**. `npm run snapshot` met ce fichier à jour par des appels en lecture seule (simulations et événements, aucune clé), et `npm run snapshot_check` vérifie son format (la CI le lance aussi).
 

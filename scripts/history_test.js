@@ -53,4 +53,12 @@ ok("badges : libelles de la derniere fenetre", () => {
   assert.strictEqual(H.badgeOf(w(0, -22)).text, "Last window: loss proven (bounded)");
   assert.strictEqual(H.badgeOf(null).kind, "none");
 });
+ok("formulation des pages : bandeau sur les prix de l'oracle Reflector testnet, aucune formule interdite", () => {
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(__dirname, "..", "web");
+  const text = fs.readdirSync(dir).filter((f) => /\.(html|js)$/.test(f)).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+  assert.ok(text.includes("Simulated trader: paper trading on Reflector testnet oracle prices ("), "bandeau du profil");
+  for (const bad of [/real Reflector/i, /real prices/i, /vrais prix/i, /prix r[eé]els/i, /annuali[sz]ed/i, /scalable/i, /easily extensible/i])
+    assert.ok(!bad.test(text), "formule interdite dans web/ : " + bad);
+});
 console.log(`Tous les tests du resume d'historique passent (${n}).`);
